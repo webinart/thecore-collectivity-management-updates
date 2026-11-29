@@ -21,8 +21,14 @@ final class TheCore_Collectivity_Publications_Module extends TheCore_Collectivit
         add_action('admin_post_tccm_component_thumbnail', [Screen::class, 'thumbnail']);
         add_action('init', [Library::class, 'register']);
         add_action('init', [Editor::class, 'register']);
+        add_action('wp_ajax_tccm_publication_preview', [Editor::class, 'component_preview']);
+        add_filter('admin_body_class', static function ($classes) {
+            return !empty($_GET['tccm_canvas']) && Editor::managed(absint($_GET['post'] ?? 0)) ? $classes . ' tccm-embedded-editor' : $classes;
+        });
+        add_action('enqueue_block_assets', [Editor::class, 'canvas_styles']);
         add_action('enqueue_block_editor_assets', [Editor::class, 'assets']);
         add_filter('block_editor_settings_all', [Editor::class, 'settings'], 20, 2);
+        add_filter('rest_prepare_post', [Editor::class, 'rest_fields'], 20, 3);
         add_filter('rest_pre_insert_post', [Editor::class, 'rest_guard'], 20, 2);
         add_filter('wp_insert_post_data', [Editor::class, 'guard'], 20, 2);
         add_action('load-post-new.php', static function () {
@@ -59,6 +65,7 @@ final class TheCore_Collectivity_Publications_Module extends TheCore_Collectivit
             }
             return $handles;
         });
+        add_action('admin_footer-post.php', [Screen::class, 'writing_palette']);
         add_action('admin_menu', [Screen::class, 'menu']);
         add_filter('thecore_administration_screens', [self::class, 'screens'], 30);
         add_filter('thecore_administration_workspace_profiles', [self::class, 'profiles'], 30);

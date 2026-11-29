@@ -24,7 +24,7 @@ final class Screen {
         self::authorize('tccm_publication_start', Library::WRITE);
         $id = Library::create_draft(sanitize_key(wp_unslash($_POST['layout'] ?? '')));
         if (is_wp_error($id)) wp_die(esc_html($id->get_error_message()), '', ['response' => 400]);
-        wp_safe_redirect(admin_url('post.php?post=' . (int) $id . '&action=edit'), 303);
+        wp_safe_redirect(self::url(['section' => 'article', 'article' => $id]), 303);
         exit;
     }
 
@@ -68,6 +68,10 @@ final class Screen {
         if (!current_user_can(Library::WRITE)) wp_die('Accès refusé.', '', ['response' => 403]);
         wp_enqueue_style('tccm-publication');
         $section = sanitize_key($_GET['section'] ?? '');
+        if ($section === 'article') {
+            self::article(absint($_GET['article'] ?? 0));
+            return;
+        }
         $library = $section === 'bibliotheque' && current_user_can(Library::MANAGE);
         $choose = $section === 'rediger';
         echo '<div class="wrap tccm-publications tccm-editorial">';
@@ -104,6 +108,31 @@ final class Screen {
         echo '</div>';
     }
 
+    private static function article(int $id): void {
+        if (!$id || get_post_type($id) !== 'post' || !Editor::managed($id) || !current_user_can('edit_post', $id)) {
+            wp_die('Cet article est indisponible.', '', ['response' => 403]);
+        }
+        $editor = add_query_arg(['post' => $id, 'action' => 'edit', 'tccm_canvas' => 1], admin_url('post.php'));
+        echo '<div class="tccm-editorial tccm-writing"><a class="tccm-back" href="' . esc_url(self::url()) . '">← Actualités</a>';
+        echo '<header class="tccm-editorial-head"><h1>Rédiger une actualité</h1></header>';
+        echo '<div class="tccm-writing-desk">';
+        echo '<div class="tccm-writing-sheet"><iframe data-writing-editor src="' . esc_url($editor) . '" title="Éditeur de l’article"></iframe></div>';
+        echo '</div></div>';
+    }
+
+    public static function writing_palette(): void {
+        if (empty($_GET['tccm_canvas']) || !Editor::managed(absint($_GET['post'] ?? 0))) return;
+        if (current_user_can(Library::ASSEMBLE)) {
+            echo '<aside hidden class="tccm-writing-palette" aria-label="Sections disponibles"><h2>Sections</h2>';
+            echo '<p>Glissez une section dans l’article ou cliquez pour l’ajouter.</p><div class="tccm-writing-cards">';
+            foreach (Library::designs() as $key => $design) {
+                echo '<button type="button" draggable="true" disabled data-section="' . esc_attr($key) . '" aria-label="' . esc_attr('Ajouter ' . $design['name']) . '">';
+                echo self::thumb($key) . '<span>' . esc_html($design['name']) . '</span></button>';
+            }
+            echo '</div><p class="screen-reader-text" data-writing-status role="status"></p></aside>';
+        }
+    }
+
     private static function recent_articles(): void {
         $args = ['post_type' => 'post', 'posts_per_page' => 20, 'orderby' => 'modified', 'order' => 'DESC',
             'post_status' => ['draft', 'pending', 'publish', 'future']];
@@ -115,7 +144,8 @@ final class Screen {
             $shown++;
             $image = get_the_post_thumbnail($post, 'thumbnail', ['alt' => '', 'loading' => 'lazy']);
             $status = get_post_status_object($post->post_status);
-            echo '<a class="tccm-news-row" href="' . esc_url(get_edit_post_link($post->ID, 'raw')) . '">';
+            $edit_url = Editor::managed($post->ID) ? self::url(['section' => 'article', 'article' => $post->ID]) : get_edit_post_link($post->ID, 'raw');
+            echo '<a class="tccm-news-row" href="' . esc_url($edit_url) . '">';
             echo '<span class="tccm-news-photo" aria-hidden="true">' . ($image ?: '<span class="tccm-news-paper"></span>') . '</span>';
             echo '<strong>' . esc_html($post->post_title ?: 'Sans titre') . '</strong>';
             echo '<span class="tccm-status" data-status="' . esc_attr($post->post_status) . '">' . esc_html($status->label) . '</span>';

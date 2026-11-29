@@ -34,6 +34,17 @@ try {
         $saved = wp_update_post(wp_slash(['ID' => $id, 'post_content' => $body]), true);
         $check(!is_wp_error($saved) && str_contains(get_the_excerpt($id), 'son projet'), "$profile excerpt");
         $check(str_contains(do_blocks(get_post_field('post_content', $id)), 'son projet'), "$profile public text");
+        $request = new WP_REST_Request('GET', '/wp/v2/posts/' . $id);
+        $request->set_param('context', 'edit');
+        $response = rest_do_request($request);
+        $check($response->get_status() === 200, "$profile reads the draft for editing");
+        $meta = $response->get_data()['meta'] ?? [];
+        if (!current_user_can('edit_post_meta', $id, '_elementor_edit_mode')) {
+            $check(!array_key_exists('_elementor_edit_mode', $meta), "$profile receives only writable Elementor fields");
+        }
+        $schema = WP_Block_Type_Registry::get_instance()->get_registered('tccm/section')->attributes['values'];
+        $check(rest_validate_value_from_schema([['body' => 'Texte']], $schema) === true
+            && rest_validate_value_from_schema(['1' => ['id' => 12]], $schema) === true, 'Indexed and keyed section values');
         if ($profile === 'contributor') {
             wp_update_post(wp_slash(['ID' => $id, 'post_content' => $more]));
             $check(get_post_field('post_content', $id, 'raw') === $body, 'fixed structure across native saves');

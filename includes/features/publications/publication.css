@@ -113,3 +113,24 @@
 .tccm-composer li { cursor:grab; }
 .tccm-composer li button { margin:.4rem .35rem 0 0; min-width:2rem; min-height:2rem; }
 @media(max-width:700px) { .tccm-composer { grid-template-columns:1fr; } }
+
+.tccm-writing { max-width:none; }
+.tccm-writing-desk { display:grid; grid-template-columns:minmax(0,1fr); border:1px solid var(--editorial-line); background:#fff; border-radius:12px; overflow:hidden; }
+.tccm-writing-palette { --editorial-ink:#143f3f; --editorial-line:#cfdbd4; --editorial-accent:#09595b; background:#f3f6f2; padding:18px 14px; border-inline-end:1px solid var(--editorial-line); box-sizing:border-box; overflow:auto; max-height:max(620px,78vh); }
+.tccm-writing-palette h2 { font-size:1.15rem; line-height:1.25; font-weight:650; margin:0; }
+.tccm-writing-palette p { font-size:.86rem; line-height:1.4; margin:.4rem 0 1rem; color:#46625c; }
+.tccm-writing-cards { display:grid; gap:12px; }
+.tccm-writing-cards button { display:block; width:100%; text-align:start; background:white; border:1px solid #b7c8bf; border-radius:7px; padding:0; overflow:hidden; cursor:grab; color:var(--editorial-ink); }
+.tccm-writing-cards button:disabled { cursor:wait; opacity:.65; }
+.tccm-writing-cards button:hover { border-color:var(--editorial-accent); }
+.tccm-writing-cards button>span:last-child { display:block; padding:8px 10px; font:600 .88rem/1.35 system-ui,sans-serif; }
+.tccm-writing-cards .tccm-catalog-thumb { min-height:0; height:max(52px,calc(var(--tccm-preview-height,64px) + 1px)); border:0; border-radius:0; border-bottom:1px solid #dce5df; }
+.tccm-writing-cards .tccm-catalog-thumb iframe { width:250%; transform:scale(.4); }
+.tccm-writing-sheet iframe { display:block; width:100%; height:max(620px,78vh); border:0; }
+@media(max-width:800px) {
+    .tccm-writing-palette { padding:10px; border:0; border-bottom:1px solid var(--editorial-line); }
+    .tccm-writing-palette p { margin:.2rem 0 .55rem; }
+    .tccm-writing-cards { grid-auto-flow:column; grid-auto-columns:115px; gap:8px; overflow-x:auto; padding:3px; }
+    .tccm-writing-cards .tccm-catalog-thumb { height:52px; }
+    .tccm-writing-sheet iframe { height:78dvh; min-height:500px; }
+}

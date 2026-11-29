@@ -189,7 +189,7 @@ final class Components {
         foreach ($doc->get_overridable_props()->props as $prop) {
             $type = $prop->origin_value['$$type'] ?? '';
             if (in_array($type, ['string', 'escaped-html', 'html', 'url', 'image'], true)) {
-                $fields[$prop->override_key] = ['type' => $type, 'label' => $prop->label,
+                $fields[$prop->override_key] = ['type' => $type, 'label' => $prop->label, 'element' => $prop->element_id,
                     'default' => is_string($prop->origin_value['value'] ?? null) ? wp_strip_all_tags($prop->origin_value['value']) : ''];
             }
         }
