@@ -21,6 +21,63 @@ function initPublicationComposer() {
     }, true);
     document.querySelectorAll(frames).forEach(fitPreview);
 
+    // Measure the full document at desktop width, then contain it inside the thumbnail on both axes.
+    for (const frame of document.querySelectorAll('.tccm-page-sheet iframe')) {
+        const sheet = frame.parentElement;
+        let observer;
+        let repaint = 0;
+        function connect() {
+            const doc = frame.contentDocument;
+            if (!doc?.body || !doc.querySelector('meta[name="tccm-page-sheet"]')) return;
+            if (frame.previewDocument === doc) return;
+            frame.previewDocument = doc;
+            observer?.disconnect();
+            // Read the first-party lazy-image URLs into the static, script-free document.
+            for (const media of doc.querySelectorAll('img, picture source')) {
+                if (media.tagName === 'IMG') media.loading = 'eager';
+                for (const attr of ['sizes', 'srcset', 'src']) {
+                    const lazy = 'data-thecore-' + attr;
+                    if (media.hasAttribute(lazy)) {
+                        media.setAttribute(attr, media.getAttribute(lazy));
+                        media.removeAttribute(lazy);
+                    }
+                }
+                media.removeAttribute('data-thecore-lazy-img');
+            }
+            // The Core's no-script navigation expands every branch. Show its normal resting state.
+            for (const nav of doc.querySelectorAll('.thecore-fullscreen-menu__desktop-nav')) {
+                nav.dataset.thecoreSubmenusReady = '1';
+                for (const toggle of nav.querySelectorAll('button[aria-controls][aria-expanded]')) {
+                    const submenu = doc.getElementById(toggle.getAttribute('aria-controls'));
+                    if (!submenu || !nav.contains(submenu)) continue;
+                    submenu.hidden = true;
+                    toggle.hidden = false;
+                    toggle.setAttribute('aria-expanded', 'false');
+                }
+            }
+            function fit() {
+                repaint = 0;
+                const height = Math.ceil(Math.max(doc.body.getBoundingClientRect().bottom, doc.body.scrollHeight));
+                if (!height || !sheet.clientWidth || !sheet.clientHeight) return;
+                const scale = Math.min(sheet.clientWidth / frame.offsetWidth, sheet.clientHeight / height);
+                frame.style.height = height + 'px';
+                sheet.style.setProperty('--tccm-sheet-scale', scale);
+                sheet.dataset.ready = '1';
+            }
+            function schedule() {
+                if (!repaint) repaint = requestAnimationFrame(fit);
+            }
+            observer = new ResizeObserver(schedule);
+            observer.observe(sheet);
+            observer.observe(doc.body);
+            doc.fonts?.ready.then(schedule);
+            doc.addEventListener('load', schedule, true);
+            fit();
+        }
+        frame.addEventListener('load', connect);
+        connect();
+    }
+
     const list = document.querySelector('[data-composition]');
     if (!list) return;
     const form = list.closest('form');

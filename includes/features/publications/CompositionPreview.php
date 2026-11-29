@@ -39,18 +39,14 @@ final class CompositionPreview {
     public static function card(string $ref): string {
         $example = self::example($ref);
         if (!$example) return '<p>Aperçu indisponible.</p>';
-        $ids = $example['kind'] === 'photos' && $example['photos'] ? array_slice($example['photos'], 0, 3) : [$example['cover']];
-        $images = '';
-        foreach ($ids as $id) {
-            $images .= wp_get_attachment_image($id, 'medium_large', false, ['alt' => '', 'loading' => 'lazy', 'sizes' => '(max-width: 600px) 90vw, 330px']);
-        }
         $url = add_query_arg(self::PARAM, $ref, home_url('/'));
-        $title = get_the_title($example['source']);
-        $label = 'Voir la page complète pour « ' . $example['layout']['name'] . ' » (nouvel onglet)';
-        $play = $example['kind'] === 'interview' && $images ? '<span class="tccm-cover-play" aria-hidden="true">▶</span>' : '';
-        return '<a class="tccm-composition-cover" href="' . esc_url($url) . '" target="_blank" rel="noopener" aria-label="' . esc_attr($label) . '">'
-            . ($images ? '<span class="tccm-cover-media" data-count="' . count($ids) . '">' . $images . $play . '</span>' : '')
-            . '<span class="tccm-cover-copy"><strong>' . esc_html($title) . '</strong><span>Voir la page complète <span aria-hidden="true">↗</span></span></span></a>';
+        $miniature = add_query_arg('tccm_miniature', '1', $url);
+        $label = sprintf('Agrandir l’aperçu de « %s » (nouvel onglet)', $example['layout']['name']);
+        return '<div class="tccm-page-preview"><div class="tccm-page-sheet" aria-hidden="true" inert>'
+            . '<iframe tabindex="-1" loading="lazy" sandbox="allow-same-origin" title="' . esc_attr($label)
+            . '" src="' . esc_url($miniature) . '"></iframe></div>'
+            . '<a class="tccm-page-open" href="' . esc_url($url) . '" target="_blank" rel="noopener" aria-label="' . esc_attr($label)
+            . '">Agrandir l’aperçu <span aria-hidden="true">↗</span></a></div>';
     }
 
     private static function paragraphs(array $example): array {
@@ -114,6 +110,18 @@ final class CompositionPreview {
         if (!$example) wp_die('Cette composition est indisponible.', '', ['response' => 404]);
         $id = (int) $example['source']->ID;
         $blocks = self::content($example);
+        if (($_GET['tccm_miniature'] ?? '') === '1') {
+            header("Content-Security-Policy: script-src 'none'; frame-src 'none'; object-src 'none'; frame-ancestors 'self'; form-action 'none'");
+            remove_action('wp_head', 'wp_print_head_scripts', 9);
+            remove_action('wp_footer', 'wp_print_footer_scripts', 20);
+            add_filter('wp_lazy_loading_enabled', '__return_false');
+            add_action('wp_head', static function () {
+                echo '<meta name="tccm-page-sheet" content="1"><style>'
+                    . 'html,body{height:auto!important;min-height:0!important;scroll-behavior:auto!important}'
+                    . 'html{overflow:hidden!important} .elementor-invisible{visibility:visible!important}'
+                    . '.thecore-cc,#wpadminbar{display:none!important}</style>';
+            }, 100);
+        }
         add_filter('redirect_canonical', '__return_false');
         add_filter('show_admin_bar', '__return_false');
         add_filter('wp_robots', 'wp_robots_sensitive_page');
