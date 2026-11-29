@@ -165,7 +165,8 @@ final class Screen {
     }
 
     private static function thumb(string $ref, bool $layout = false): string {
-        $url = add_query_arg(['action' => 'tccm_component_thumbnail', 'ref' => $ref, 'layout' => (int) $layout], admin_url('admin-post.php'));
+        if ($layout) return CompositionPreview::card($ref);
+        $url = add_query_arg(['action' => 'tccm_component_thumbnail', 'ref' => $ref], admin_url('admin-post.php'));
         return '<span class="tccm-catalog-thumb" aria-hidden="true" inert><iframe tabindex="-1" loading="lazy" sandbox="allow-same-origin" src="' . esc_url($url) . '" title="Aperçu"></iframe></span>';
     }
 
@@ -174,7 +175,11 @@ final class Screen {
         $designs = Library::designs();
         if (current_user_can(Library::MANAGE)) $designs += Components::catalog(true);
         $ref = sanitize_key($_GET['ref'] ?? '');
-        $sections = empty($_GET['layout']) ? [$ref] : (Library::layouts()[$ref]['sections'] ?? []);
+        if (!empty($_GET['layout'])) {
+            wp_safe_redirect(add_query_arg(CompositionPreview::PARAM, $ref, home_url('/')));
+            exit;
+        }
+        $sections = [$ref];
         $html = '';
         foreach ($sections as $key) {
             if (!isset($designs[$key])) continue;
