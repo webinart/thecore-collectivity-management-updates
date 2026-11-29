@@ -4,8 +4,12 @@ Shared collectivity/business layer for The Core WordPress sites.
 
 This plugin centralizes the reusable functional modules that should not live in a commune-specific child theme.
 
-Current version: `1.0.1-beta.57`
+Current version: `1.0.1-beta.58`
 Release channel: beta
+
+### Changes in 1.0.1-beta.58
+
+- Full-page composition previews fill the width of their column and support formatted sample paragraphs. The chooser opens in the assigned communication workspace for library managers.
 
 ### Changes in 1.0.1-beta.57
 

@@ -135,18 +135,13 @@
     .tccm-writing-sheet iframe { height:78dvh; min-height:500px; }
 }
 
-.tccm-page-preview { position:relative; display:grid; border:1px solid var(--editorial-line,#cbd9d3); border-radius:.6rem; overflow:hidden; background:#fff; }
-.tccm-page-sheet {
-    position:relative; height:clamp(360px,50vh,490px); margin:0; overflow:hidden;
-    border:10px solid #eaf0ec; background:#eaf0ec; box-sizing:content-box; pointer-events:none;
-}
+.tccm-page-preview { position:relative; min-width:0; }
+.tccm-page-sheet { position:relative; width:100%; aspect-ratio:1280 / 2500; overflow:hidden; pointer-events:none; }
 .tccm-page-sheet iframe {
-    display:block; position:absolute; width:1280px; max-width:none; height:720px; margin:0; border:0;
-    left:50%; top:50%; transform:translate(-50%,-50%) scale(var(--tccm-sheet-scale,.15));
+    display:block; position:absolute; top:0; left:0; width:1280px; max-width:none; height:720px;
+    margin:0; border:0; transform:scale(var(--tccm-sheet-scale,.15)); transform-origin:top left;
     visibility:hidden; background:#fff; pointer-events:none;
 }
-.tccm-page-sheet[data-ready] iframe { visibility:visible; box-shadow:0 0 0 2px #c5d1c9; }
-.tccm-page-open { display:block; padding:.55rem .8rem; text-align:center; font-size:.9rem; }
+.tccm-page-sheet[data-ready] iframe { visibility:visible; }
+.tccm-page-open { display:inline-block; margin-top:.5rem; font-size:.9rem; }
 .tccm-page-open::before { content:""; position:absolute; inset:0; }
-.tccm-page-preview:focus-within { outline:2px solid var(--editorial-accent,#09595b); outline-offset:2px; }
-.tccm-page-preview:hover { border-color:var(--editorial-accent,#09595b); }

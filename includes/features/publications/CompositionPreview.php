@@ -51,7 +51,12 @@ final class CompositionPreview {
 
     private static function paragraphs(array $example): array {
         if (!empty($example['settings']['paragraphs'])) {
-            return array_map(static fn($text) => '<p>' . esc_html($text) . '</p>', $example['settings']['paragraphs']);
+            return array_map(static function ($paragraph) {
+                $text = is_array($paragraph)
+                    ? wp_kses((string) ($paragraph['html'] ?? ''), ['strong' => [], 'em' => [], 'a' => ['href' => true]])
+                    : esc_html($paragraph);
+                return '<p>' . $text . '</p>';
+            }, $example['settings']['paragraphs']);
         }
         $source = $example['source'];
         $paragraphs = [];
@@ -67,6 +72,7 @@ final class CompositionPreview {
 
     private static function content(array $example): string {
         $paragraphs = self::paragraphs($example);
+        $heading = sanitize_text_field($example['settings']['heading'] ?? '');
         $blocks = [];
         $source = $example['source'];
         $text_fields = 0;
@@ -82,7 +88,8 @@ final class CompositionPreview {
                 $value = [];
                 if ($part === 'text') {
                     $count = (int) ceil(count($paragraphs) / max(1, $text_fields--));
-                    $value = ['body' => implode("\n", array_splice($paragraphs, 0, $count))];
+                    $value = ['heading' => $heading, 'body' => implode("\n", array_splice($paragraphs, 0, $count))];
+                    $heading = '';
                 } elseif ($part === 'gallery') {
                     $value['images'] = array_map(static fn($id) => ['id' => $id], $example['photos'] ?: array_filter([$example['cover']]));
                 } elseif ($part === 'image') {

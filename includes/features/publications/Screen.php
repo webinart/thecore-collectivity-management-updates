@@ -8,16 +8,28 @@ defined('ABSPATH') || exit;
 
 final class Screen {
     public static function menu(): void {
-        add_submenu_page('edit.php', 'Publications', 'Publications', Library::WRITE, 'tccm-publications', [self::class, 'render']);
+        $hook = add_submenu_page('edit.php', 'Publications', 'Publications', Library::WRITE, 'tccm-publications', [self::class, 'render']);
+        if ($hook) add_action('load-' . $hook, [self::class, 'route_chooser']);
+    }
+
+    private static function workspace_url(): string {
+        if (!class_exists(Workspace::class)) return '';
+        $key = apply_filters('tccm_publication_screen', 'publications');
+        return isset(Workspace::available_screens()[$key]) ? Workspace::url($key) : '';
     }
 
     public static function url(array $params = []): string {
-        $url = admin_url('edit.php?page=tccm-publications');
-        if (class_exists(Workspace::class)) {
-            $key = apply_filters('tccm_publication_screen', 'publications');
-            if (isset(Workspace::available_screens()[$key])) $url = Workspace::url($key);
+        return add_query_arg($params, self::workspace_url() ?: admin_url('edit.php?page=tccm-publications'));
+    }
+
+    public static function route_chooser(): void {
+        if (($_GET['section'] ?? '') !== 'rediger' || !in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET', 'HEAD'], true)) return;
+        if (!current_user_can(Library::MANAGE)) return;
+        $workspace = self::workspace_url();
+        if ($workspace !== '') {
+            wp_safe_redirect(add_query_arg('section', 'rediger', $workspace));
+            exit;
         }
-        return add_query_arg($params, $url);
     }
 
     public static function start(): void {

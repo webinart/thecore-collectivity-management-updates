@@ -21,7 +21,7 @@ function initPublicationComposer() {
     }, true);
     document.querySelectorAll(frames).forEach(fitPreview);
 
-    // Measure the full document at desktop width, then contain it inside the thumbnail on both axes.
+    // Scale the complete desktop page to the column width and reserve its proportional height.
     for (const frame of document.querySelectorAll('.tccm-page-sheet iframe')) {
         const sheet = frame.parentElement;
         let observer;
@@ -58,9 +58,10 @@ function initPublicationComposer() {
             function fit() {
                 repaint = 0;
                 const height = Math.ceil(Math.max(doc.body.getBoundingClientRect().bottom, doc.body.scrollHeight));
-                if (!height || !sheet.clientWidth || !sheet.clientHeight) return;
-                const scale = Math.min(sheet.clientWidth / frame.offsetWidth, sheet.clientHeight / height);
+                if (!height || !sheet.clientWidth || !frame.offsetWidth) return;
+                const scale = sheet.clientWidth / frame.offsetWidth;
                 frame.style.height = height + 'px';
+                sheet.style.aspectRatio = frame.offsetWidth + ' / ' + height;
                 sheet.style.setProperty('--tccm-sheet-scale', scale);
                 sheet.dataset.ready = '1';
             }
