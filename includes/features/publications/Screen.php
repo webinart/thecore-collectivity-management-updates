@@ -36,10 +36,15 @@ final class Screen {
     public static function visual(): void {
         self::authorize('tccm_publication_visual', Library::MANAGE);
         if (!self::can_use_elementor()) wp_die('Éditeur indisponible.', '', ['response' => 403]);
-        require_once ABSPATH . 'wp-admin/includes/post.php';
-        $post = get_default_post_to_edit('post', true);
-        $doc = \Elementor\Plugin::$instance->documents->get($post->ID);
-        wp_safe_redirect($doc ? $doc->get_edit_url() : get_edit_post_link($post->ID, 'raw'), 303);
+        $document = \Elementor\Plugin::$instance->documents->create('wp-post', [
+            'post_type' => 'post',
+            'post_status' => 'draft',
+            'post_title' => 'Nouvelle actualité',
+        ]);
+        if (is_wp_error($document)) {
+            wp_die(esc_html($document->get_error_message()), '', ['response' => 500]);
+        }
+        wp_safe_redirect($document->get_edit_url(), 303);
         exit;
     }
 

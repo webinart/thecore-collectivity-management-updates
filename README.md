@@ -4,8 +4,12 @@ Shared collectivity/business layer for The Core WordPress sites.
 
 This plugin centralizes the reusable functional modules that should not live in a commune-specific child theme.
 
-Current version: `1.0.1-beta.52`
+Current version: `1.0.1-beta.53`
 Release channel: beta
+
+### Changes in 1.0.1-beta.53
+
+- Open new Elementor articles from the news dashboard as drafts so WordPress can serve their editor preview immediately.
 
 ### Changes in 1.0.1-beta.52
 
