@@ -1,8 +1,19 @@
 (function (wp) {
     'use strict';
     const { createElement: h, useEffect, useRef, useState } = wp.element;
-    const { Button, TextareaControl, TextControl } = wp.components;
+    const { Button, TextControl, TextareaControl } = wp.components;
     const { MediaUpload, MediaUploadCheck } = wp.blockEditor;
+
+    function ComponentImage({ field, value, onChange, first }) {
+        const image = wp.data.useSelect(select => value ? select('core').getMedia(value) : null, [value]);
+        const src = image?.media_details?.sizes?.medium?.source_url || image?.source_url;
+        return h(MediaUploadCheck, null, h(MediaUpload, {
+            allowedTypes: ['image'], value, onSelect: media => onChange(media.id),
+            render: ({ open }) => h('button', { type: 'button', className: 'tccm-pick-image', autoFocus: first,
+                onClick: open, 'aria-label': (value ? 'Remplacer la photo · ' : 'Choisir une photo · ') + field.label },
+                src ? h('img', { src, alt: image.alt_text || '' }) : h('span', null, field.label))
+        }));
+    }
 
     window.tccmComponentView = function ComponentView({ design, values, change, part, onEdit }) {
         const config = window.tccmPublications;
@@ -78,11 +89,12 @@
                 editing.map((key, i) => {
                     const field = fields[key];
                     if (!field) return null;
-                    if (field.type === 'image') return h(MediaUploadCheck, { key }, h(MediaUpload, {
-                        allowedTypes: ['image'], value: values?.[key], onSelect: media => change(key, media.id),
-                        render: ({ open }) => h(Button, { variant: 'secondary', onClick: open, autoFocus: i === 0 }, 'Choisir une image · ' + field.label)
-                    }));
-                    return h(field.type === 'url' ? TextControl : TextareaControl, { key, label: field.label,
+                    if (field.type === 'image') return h(ComponentImage, { key, field, first: i === 0,
+                        value: values?.[key] ?? field.imageId, onChange: id => change(key, id) });
+                    if (field.rich) return h(window.tccmRichField, { key, label: field.label,
+                        value: values?.[key] ?? field.default, onChange: html => change(key, html) });
+                    return h(field.single ? TextControl : TextareaControl, { key, label: field.label,
+                        ...(field.type === 'url' ? { type: 'url' } : {}),
                         autoFocus: i === 0, value: values?.[key] ?? field.default, onChange: v => change(key, v) });
                 }),
                 h(Button, { variant: 'secondary', onClick: () => setEditing([]) }, 'Terminé')));

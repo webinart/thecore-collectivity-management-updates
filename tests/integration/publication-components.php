@@ -33,6 +33,13 @@ try {
     $design = Library::designs()['elementor-' . $id];
     $html = Media::render(['design' => $design, 'values' => [array_key_first($fields) => 'Titre de recette unique']]);
     $assert(str_contains($html, 'Titre de recette unique'), 'Public override must render.');
+    $paragraph = array_key_first(array_filter($fields, static fn($field) => $field['rich']));
+    $assert($paragraph !== null && !$fields[array_key_first($fields)]['rich'], 'Only paragraph exposes rich text.');
+    $body = '<p>Avant</p><ul><li>Premier</li></ul><p><strong>Après</strong> <a href="/mairie/">Mairie</a></p>';
+    $html = Media::render(['design' => $design, 'values' => [$paragraph => $body]]);
+    $assert(str_contains($html, $body) && !str_contains($html, 'tccm-paragraph-'), 'Semantic paragraph override.');
+    $legacy = Media::render(['design' => ['parts' => ['text']], 'values' => [['body' => 'Texte', 'list' => "Un\nDeux"]]]);
+    $assert(substr_count($legacy, '<ul>') === 1 && str_contains($legacy, '<li>Un</li><li>Deux</li>'), 'Legacy list remains available.');
     $assert(!current_user_can('manage_options'), 'Administration stays restricted.');
     foreach (array_slice($args, 1) as $user) {
         wp_set_current_user((int) $user);

@@ -2,7 +2,7 @@
     'use strict';
     if (!config) return;
     const h = wp.element.createElement;
-    const { Button, TextControl, TextareaControl, SelectControl, Notice } = wp.components;
+    const { Button, TextControl, SelectControl, Notice } = wp.components;
     const { RichText, MediaUpload, MediaUploadCheck, useBlockProps } = wp.blockEditor;
     const designs = Object.entries(config.designs);
     const imageValue = media => ({
@@ -18,6 +18,15 @@
         }));
     }
 
+    function bodyWithList(value) {
+        const items = (value.list || '').split(/\r\n|[\r\n\u2028\u2029]/).filter(Boolean);
+        const body = value.body || '';
+        const html = body && !/<(?:p|ul|ol)\b/i.test(body) ? wp.autop.autop(body) : body;
+        if (!items.length) return html;
+        return html + '<ul>' +
+            items.map(item => '<li>' + wp.escapeHtml.escapeHTML(item) + '</li>').join('') + '</ul>';
+    }
+
     function Field({ type, value, change }) {
         const [editingMedia, setEditingMedia] = wp.element.useState(false);
         const filled = (type === 'gallery' && value.images?.length) || (type === 'video' && value.url) || (type === 'file' && value.id);
@@ -27,11 +36,12 @@
         const update = field => val => { setEditingMedia(true); change({ ...value, [field]: val }); };
         if (type === 'text') return h('div', null,
             h(RichText, { tagName: 'h2', placeholder: 'Intertitre', 'aria-label': 'Intertitre', allowedFormats: [], value: wp.escapeHtml.escapeHTML(value.heading || ''), onChange: html => update('heading')(wp.richText.getTextContent(wp.richText.create({ html }))) }),
-            h(RichText, { tagName: 'div', className: 'tccm-pub-prose', 'aria-label': 'Texte de la section',
-                placeholder: 'Rédigez votre texte…', value: value.body || '', onChange: update('body'),
-                allowedFormats: ['core/bold', 'core/italic', 'core/link'] }),
-            h('details', { open: value.list ? true : undefined }, h('summary', null, 'Liste à puces'),
-                h(TextareaControl, { label: 'Un élément par ligne', value: value.list || '', onChange: update('list') })));
+            h(window.tccmRichField, { label: 'Texte de la section', value: bodyWithList(value),
+                onChange: body => {
+                    const next = { ...value, body };
+                    delete next.list;
+                    change(next);
+                } }));
         if (type === 'video') return h('div', null, h(TextControl, { label: 'Lien YouTube', type: 'url',
             placeholder: 'https://www.youtube.com/watch?v=…', value: value.url || '', onChange: update('url') }),
             value.poster?.thumbnail ? h('img', { className: 'tccm-pub-thumb', src: value.poster.thumbnail, alt: '' }) : null,

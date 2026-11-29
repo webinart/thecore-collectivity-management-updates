@@ -4,8 +4,12 @@ Shared collectivity/business layer for The Core WordPress sites.
 
 This plugin centralizes the reusable functional modules that should not live in a commune-specific child theme.
 
-Current version: `1.0.1-beta.54`
+Current version: `1.0.1-beta.55`
 Release channel: beta
+
+### Changes in 1.0.1-beta.55
+
+- Publications use one rich-text editor for section text and exposed Elementor paragraphs, including links and lists. Existing separate lists remain editable with the body.
 
 ### Changes in 1.0.1-beta.54
 

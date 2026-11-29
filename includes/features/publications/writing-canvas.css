@@ -41,3 +41,11 @@ body.tccm-embedded-editor #editor, .editor-styles-wrapper:has(.tccm-pub-edit) {
     --wp-components-color-accent-darker-10:#07494b; --wp-components-color-accent-darker-20:#043d3f;
     --wpds-color-bg-interactive-brand-strong:#09595b; --wpds-color-fg-interactive-brand:#09595b;
 }
+.tccm-rich-field { min-width:0; }
+.tccm-rich-field .tccm-pub-prose { min-height:3em; padding:.45em .6em; border:1px solid #acbdb4; border-radius:4px; background:white; }
+.tccm-rich-field .tccm-pub-prose:focus { outline:2px solid #297169; outline-offset:1px; }
+.tccm-rich-field .tccm-pub-prose>:first-child { margin-top:0; }
+.tccm-rich-field .tccm-pub-prose>:last-child { margin-bottom:0; }
+.tccm-rich-field .tccm-pub-prose:is(:empty,:has(>p:only-child>br:only-child))::before { content:attr(data-placeholder); float:left; color:#596b60; pointer-events:none; }
+.tccm-rich-field .tccm-pub-prose ul { list-style:disc; }
+.tccm-rich-field .tccm-pub-prose ol { list-style:decimal; }

@@ -61,6 +61,11 @@ final class Media {
         return '<div class="tccm-pub-video elementor">' . ob_get_clean() . '</div>';
     }
 
+    public static function rich_text(string $html): string {
+        return wp_kses($html, ['p' => [], 'strong' => [], 'b' => [], 'em' => [], 'i' => [], 'br' => [],
+            'ul' => [], 'ol' => [], 'li' => [], 'a' => ['href' => true]]);
+    }
+
     public static function render(array $attributes): string {
         $design = (array) ($attributes['design'] ?? []);
         $values = (array) ($attributes['values'] ?? []);
@@ -75,7 +80,7 @@ final class Media {
             switch ($type) {
                 case 'text':
                     $heading = sanitize_text_field($value['heading'] ?? '');
-                    $body = wp_kses((string) ($value['body'] ?? ''), ['a' => ['href' => true], 'strong' => [], 'b' => [], 'em' => [], 'i' => [], 'br' => [], 'p' => [], 'ul' => [], 'ol' => [], 'li' => []]);
+                    $body = self::rich_text((string) ($value['body'] ?? ''));
                     $html = ($heading ? '<h2>' . esc_html($heading) . '</h2>' : '') . wpautop($body);
                     $items = preg_split('/\R/u', (string) ($value['list'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
                     if ($items) $html .= '<ul><li>' . implode('</li><li>', array_map('esc_html', $items)) . '</li></ul>';

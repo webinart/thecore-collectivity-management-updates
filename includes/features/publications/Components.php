@@ -5,6 +5,7 @@ use Elementor\Modules\Components\Components_Access_Controller as Access;
 use Elementor\Modules\Components\Components_REST_API;
 use Elementor\Modules\Components\Documents\Component;
 use Elementor\Plugin;
+use Elementor\Modules\AtomicWidgets\Elements\TemplateRenderer\Template_Renderer;
 
 defined('ABSPATH') || exit;
 
@@ -189,8 +190,12 @@ final class Components {
         foreach ($doc->get_overridable_props()->props as $prop) {
             $type = $prop->origin_value['$$type'] ?? '';
             if (in_array($type, ['string', 'escaped-html', 'html', 'url', 'image'], true)) {
+                $rich = $prop->widget_type === 'e-paragraph' && $prop->prop_key === 'paragraph';
+                $default = $prop->origin_value['value'] ?? '';
                 $fields[$prop->override_key] = ['type' => $type, 'label' => $prop->label, 'element' => $prop->element_id,
-                    'default' => is_string($prop->origin_value['value'] ?? null) ? wp_strip_all_tags($prop->origin_value['value']) : ''];
+                    'single' => $type === 'url' || in_array($prop->widget_type, ['e-heading', 'e-button'], true),
+                    'imageId' => $type === 'image' ? absint($default['src']['value']['id']['value'] ?? 0) : 0,
+                    'rich' => $rich, 'default' => is_string($default) ? ($rich ? Media::rich_text($default) : wp_strip_all_tags($default)) : ''];
             }
         }
         return $fields;
@@ -212,10 +217,25 @@ final class Components {
         \Elementor\Core\Files\CSS\Post::create($id)->enqueue();
     }
 
+    // A widget-wide link may coexist with links entered by the author. Never nest anchors.
+    private static function paragraph_runs(string $html, bool $linked): array {
+        if (!$linked || !preg_match('/<a\\b/i', $html)) return [['html' => $html, 'linked' => $linked]];
+        $runs = [];
+        $inside_link = false;
+        foreach (wp_html_split($html) as $token) {
+            if ($token === '') continue;
+            if (preg_match('/^<a\\b/i', $token)) $inside_link = true;
+            $runs[] = ['html' => $token, 'linked' => !$inside_link && $token[0] !== '<' && trim($token) !== ''];
+            if (strtolower($token) === '</a>') $inside_link = false;
+        }
+        return $runs;
+    }
+
     public static function render(int $id, array $values, bool $preview = false): string {
         if (!self::available() || !self::owned($id) ||
             (get_post_status($id) !== 'publish' && !($preview && current_user_can(Library::MANAGE)))) return '';
         $overrides = [];
+        $paragraphs = [];
         foreach (self::fields($id) as $key => $field) {
             if (!isset($values[$key])) continue;
             $type = $field['type'];
@@ -223,9 +243,13 @@ final class Components {
             if ($type === 'image') {
                 if (!is_scalar($input) || !wp_attachment_is_image(absint($input))) continue;
                 $value = ['size' => ['$$type' => 'string', 'value' => 'large'], 'src' => ['$$type' => 'image-src', 'value' => ['id' => ['$$type' => 'image-attachment-id', 'value' => absint($input)]]]];
+            } elseif ($field['rich'] && is_string($input) && preg_match('/<(?:p|ul|ol)\\b/i', $input)) {
+                // The native Paragraph template strips <p>. Keep a reference through Elementor's override resolution.
+                $value = 'tccm-paragraph-' . hash('sha256', $key . $input);
+                $paragraphs[$value] = Media::rich_text($input);
             } else {
                 if (!is_string($input)) continue;
-                $value = $type === 'url' ? esc_url_raw($input) : sanitize_textarea_field($input);
+                $value = $type === 'url' ? esc_url_raw($input) : ($field['rich'] ? Media::rich_text($input) : sanitize_textarea_field($input));
             }
             $overrides[] = ['$$type' => 'override', 'value' => ['override_key' => $key,
                 'schema_source' => ['type' => 'component', 'id' => $id], 'override_value' => ['$$type' => $type, 'value' => $value]]];
@@ -236,8 +260,30 @@ final class Components {
                 'component_id' => ['$$type' => 'number', 'value' => $id], 'overrides' => ['$$type' => 'overrides', 'value' => $overrides]]]]]);
         if (!$widget) return '';
         if ($preview) self::styles($id);
+        $render_paragraph = static function ($content, $element) use ($paragraphs) {
+            if ($element->get_name() !== 'e-paragraph') return $content;
+            $settings = $element->get_atomic_settings();
+            $key = $settings['paragraph'] ?? '';
+            if (!is_string($key) || !isset($paragraphs[$key])) return $content;
+            $body = $paragraphs[$key];
+            $renderer = Template_Renderer::instance();
+            $name = 'tccm/publication-paragraph';
+            if (!$renderer->is_registered($name)) $renderer->register($name, __DIR__ . '/rich-paragraph.html.twig');
+            return $renderer->render($name, [
+                'settings' => $settings, 'base_styles' => $element->get_base_styles_dictionary(),
+                'interaction_id' => $element->get_interaction_id(),
+                'original_tag' => $element::get_computed_html_tag($settings),
+                'runs' => self::paragraph_runs($body, !empty($settings['link']['href'])),
+            ]);
+        };
         ob_start();
-        $widget->print_element();
-        return '<div class="elementor elementor-' . $id . '">' . ob_get_clean() . '</div>';
+        if ($paragraphs) add_filter('elementor/widget/render_content', $render_paragraph, 10, 2);
+        try {
+            $widget->print_element();
+            return '<div class="elementor elementor-' . $id . '">' . ob_get_contents() . '</div>';
+        } finally {
+            ob_end_clean();
+            if ($paragraphs) remove_filter('elementor/widget/render_content', $render_paragraph, 10);
+        }
     }
 }

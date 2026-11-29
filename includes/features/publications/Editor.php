@@ -11,7 +11,8 @@ final class Editor {
         $url = THECORE_COLLECTIVITY_MANAGEMENT_URL . 'includes/features/publications/';
         wp_register_script('tccm-publication-editor', $url . 'editor.js', ['wp-blocks', 'wp-block-editor', 'wp-components', 'wp-element', 'wp-i18n', 'wp-escape-html', 'wp-rich-text', 'wp-a11y', 'tccm-publication-component-view'], THECORE_COLLECTIVITY_MANAGEMENT_VERSION, true);
         wp_register_script('tccm-publication-workspace', $url . 'writing-workspace.js', [], THECORE_COLLECTIVITY_MANAGEMENT_VERSION, true);
-        wp_register_script('tccm-publication-component-view', $url . 'component-view.js', ['wp-element', 'wp-components', 'wp-block-editor'], THECORE_COLLECTIVITY_MANAGEMENT_VERSION, true);
+        wp_register_script('tccm-publication-rich-field', $url . 'rich-field.js', ['wp-element', 'wp-autop'], THECORE_COLLECTIVITY_MANAGEMENT_VERSION, true);
+        wp_register_script('tccm-publication-component-view', $url . 'component-view.js', ['wp-element', 'wp-components', 'wp-block-editor', 'wp-data', 'wp-core-data', 'tccm-publication-rich-field'], THECORE_COLLECTIVITY_MANAGEMENT_VERSION, true);
         wp_register_style('tccm-writing-canvas', $url . 'writing-canvas.css', [], THECORE_COLLECTIVITY_MANAGEMENT_VERSION);
         wp_register_script('tccm-publication-library', $url . 'library.js', [], THECORE_COLLECTIVITY_MANAGEMENT_VERSION, true);
         wp_register_style('tccm-publication', $url . 'publication.css', [], THECORE_COLLECTIVITY_MANAGEMENT_VERSION);
@@ -46,9 +47,13 @@ final class Editor {
             wp_enqueue_script('tccm-publication-workspace');
         }
         wp_enqueue_script('tccm-publication-editor');
+        require_once ABSPATH . WPINC . '/class-wp-editor.php';
+        $locale = get_user_locale();
         $fields = [];
         foreach (Components::catalog() as $entry) $fields[$entry['component']] = Components::fields($entry['component']);
         wp_add_inline_script('tccm-publication-editor', 'window.tccmPublications=' . wp_json_encode([
+            'tinymce' => includes_url('js/tinymce/tinymce.min.js'), 'mceLocale' => $locale,
+            'mceStrings' => json_decode(\_WP_Editors::wp_mce_translation($locale, true), true) ?: (object) [],
             'ajax' => admin_url('admin-ajax.php'), 'nonce' => wp_create_nonce('tccm_publication_preview'),
             'article' => $post->ID, 'embedded' => !empty($_GET['tccm_canvas']),
             'fields' => $fields, 'designs' => Library::designs(), 'labels' => Library::parts(), 'assemble' => current_user_can(Library::ASSEMBLE),
