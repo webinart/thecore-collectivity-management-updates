@@ -4,8 +4,12 @@ Shared collectivity/business layer for The Core WordPress sites.
 
 This plugin centralizes the reusable functional modules that should not live in a commune-specific child theme.
 
-Current version: `1.0.1-beta.58`
+Current version: `1.0.1-beta.59`
 Release channel: beta
+
+### Changes in 1.0.1-beta.59
+
+- Selecting a thumbnail in the composition chooser opens a draft using that composition. The preview link still opens the full page in a separate tab.
 
 ### Changes in 1.0.1-beta.58
 

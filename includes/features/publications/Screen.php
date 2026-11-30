@@ -102,8 +102,9 @@ final class Screen {
         } elseif ($choose) {
             echo '<section class="tccm-catalog"><h2>Choisir une composition</h2><div class="tccm-catalog-grid">';
             foreach (Library::layouts() as $id => $layout) {
-                echo '<article class="tccm-catalog-card"><h3>' . esc_html($layout['name']) . '</h3>' . self::thumb($id, true);
+                echo '<article class="tccm-catalog-card tccm-composition-choice"><h3>' . esc_html($layout['name']) . '</h3>';
                 self::form('tccm_publication_start');
+                echo self::thumb($id, true);
                 echo '<input type="hidden" name="layout" value="' . esc_attr($id) . '"><button class="tccm-action" type="submit" aria-label="' . esc_attr('Utiliser la composition ' . $layout['name']) . '">Utiliser cette composition</button></form></article>';
             }
             echo '</div></section>';

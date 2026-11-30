@@ -145,3 +145,9 @@
 .tccm-page-sheet[data-ready] iframe { visibility:visible; }
 .tccm-page-open { display:inline-block; margin-top:.5rem; font-size:.9rem; }
 .tccm-page-open::before { content:""; position:absolute; inset:0; }
+
+.tccm-composition-choice form { position:relative; isolation:isolate; }
+.tccm-composition-choice .tccm-action { position:static; margin-top:.65rem; }
+.tccm-composition-choice .tccm-action::after { content:""; position:absolute; inset:0; z-index:1; cursor:pointer; }
+.tccm-composition-choice .tccm-page-open { position:relative; z-index:2; }
+.tccm-composition-choice .tccm-page-open::before { content:none; }
