@@ -75,7 +75,12 @@
             }
             select(sections.some(section => section.id === id) ? id : root.dataset.defaultMenu);
         };
-        links.forEach(link => link.addEventListener('click', () => select(link.hash.slice(1))));
+        links.forEach(link => link.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+            select(link.hash.slice(1));
+        }));
         window.addEventListener('hashchange', fromHash);
         fromHash();
         root.querySelectorAll('[data-menu-marker]').forEach(button => {

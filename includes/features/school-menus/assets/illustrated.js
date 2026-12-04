@@ -21,12 +21,12 @@
         const fit = () => {
             if (!visible(section) || stage.clientWidth < 1) return;
             const layout = stage.clientWidth < 960 ? 'mobile' : 'screen';
+            if (layout === state.layout && stage.classList.contains('has-failed')) return;
             state.width = layout === 'mobile' ? stage.clientWidth : 1280;
             const scale = Math.min(1, stage.clientWidth / state.width);
             frame.style.width = `${state.width}px`;
             frame.style.height = `${state.height || 794}px`;
             frame.style.transform = `scale(${scale})`;
-            if (state.ready) stage.style.height = `${Math.ceil(state.height * scale)}px`;
             if (layout !== state.layout) {
                 state.layout = layout;
                 state.ready = false;
@@ -52,7 +52,13 @@
                 frame.src = source.href;
             }
             state.cacheKey = `tccms-illustrated:${frame.src}:${state.width}`;
-            if (!state.ready && state.height) stage.style.height = `${Math.ceil(state.height * scale)}px`;
+            if (state.height) {
+                const height = Math.ceil(state.height * scale);
+                stage.style.height = `${height}px`;
+                if (state.ready) root.tccmsLastStage = { width: stage.clientWidth, height };
+            } else if (root.tccmsLastStage?.width === stage.clientWidth) {
+                stage.style.height = `${root.tccmsLastStage.height}px`;
+            } else stage.style.height = '';
         };
         const fail = () => {
             clearTimeout(state.timer);

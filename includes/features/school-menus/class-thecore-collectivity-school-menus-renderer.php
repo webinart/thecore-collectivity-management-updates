@@ -162,10 +162,11 @@ final class TheCore_Collectivity_School_Menus_Renderer {
 		$prefix = wp_unique_id( 'tccm-menus-' );
 		$active = array_key_first( $weeks );
 		$asset_url = THECORE_COLLECTIVITY_MANAGEMENT_URL . 'includes/features/school-menus/assets/';
-		$html = '<div class="tccm-school-menus" data-school-menus data-menu-group="' . esc_attr( $kind ) . '" data-default-menu="' . esc_attr( $active ? $prefix . '-' . $active : '' ) . '"><p class="tccm-school-menus-empty" data-menu-empty' . ( $weeks ? ' hidden' : '' ) . '>' . esc_html__( 'Les prochains menus seront publiés ici.', 'thecore-collectivity-management' ) . '</p><nav class="tccms-periods" aria-label="' . esc_attr__( 'Choisir la semaine des menus', 'thecore-collectivity-management' ) . '">';
+		$html = '<div class="tccm-school-menus" data-school-menus data-menu-group="' . esc_attr( $kind ) . '" data-default-menu="' . esc_attr( $active ? $prefix . '-' . $active : '' ) . '">';
 		if ( $illustrated && $weeks ) {
 			$html .= wp_get_inline_script_tag( '(()=>{const root=document.currentScript.closest("[data-school-menus]");if(!root)return;root.dataset.illustratedLoading="true";root.tccmsLoadingTimer=setTimeout(()=>{root.removeAttribute("data-illustrated-loading");root.querySelectorAll(".tccms-illustrated-stage").forEach(stage=>{stage.style.height="";});},30000);})();' );
 		}
+		$html .= '<p class="tccm-school-menus-empty" data-menu-empty' . ( $weeks ? ' hidden' : '' ) . '>' . esc_html__( 'Les prochains menus seront publiés ici.', 'thecore-collectivity-management' ) . '</p><nav class="tccms-periods" aria-label="' . esc_attr__( 'Choisir la semaine des menus', 'thecore-collectivity-management' ) . '">';
 		foreach ( $weeks as $menu_id => $week ) {
 			$target = $prefix . '-' . $menu_id;
 			$period = self::period( $week, true );

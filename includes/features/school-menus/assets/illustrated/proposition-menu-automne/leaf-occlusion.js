@@ -21,7 +21,7 @@
         const bounds = boundsOf(node);
         const before = getComputedStyle(node, '::before');
         const borderSource = imageUrl(before.getPropertyValue('-webkit-mask-box-image-source'));
-        const maskSource = borderSource || imageUrl(before.maskImage);
+        const maskSource = borderSource || imageUrl(before.getPropertyValue('mask-image') || before.getPropertyValue('-webkit-mask-image'));
         const painted = before.content !== 'none' && Boolean(maskSource);
         const style = painted ? before : getComputedStyle(node);
         return {
