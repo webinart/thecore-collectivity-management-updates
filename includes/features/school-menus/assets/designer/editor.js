@@ -363,12 +363,12 @@
             const result = await requestServer({ intent, theme, id: record?.id || 0, revision: record?.revision || '' });
             records.set(theme.id, result);
             if (JSON.stringify(themeFormat.fromEditor(model)) === sent) {
-                model.status = intent === 'publish' ? 'ready' : 'draft';
+                model.status = intent === 'publish' && !result.submitted ? 'ready' : 'draft';
                 dirty = false;
             }
             savedAt = new Date().toISOString();
             refresh();
-            notify(intent === 'publish' ? 'Modèle publié. Il est disponible pour les semaines de menu.' : 'Brouillon enregistré dans WordPress.');
+            notify(result.submitted ? 'Modèle envoyé pour validation.' : intent === 'publish' ? 'Modèle publié. Il est disponible pour les semaines de menu.' : 'Brouillon enregistré dans WordPress.');
             return true;
         } catch (error) { notify(error.message); return false; }
         finally { saving = false; element('#save-model').disabled = false; element('#confirm-review').disabled = false; }

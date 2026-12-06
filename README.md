@@ -4,8 +4,12 @@ Shared collectivity/business layer for The Core WordPress sites.
 
 This plugin centralizes the reusable functional modules that should not live in a commune-specific child theme.
 
-Current version: `1.0.1-beta.60`
+Current version: `1.0.1-beta.61`
 Release channel: beta
+
+### Changes in 1.0.1-beta.61
+
+- Connect school menus and graphical models to The Core action permissions and review requests. Sites without explicit rules keep their existing permissions and workflow.
 
 ### Changes in 1.0.1-beta.60
 

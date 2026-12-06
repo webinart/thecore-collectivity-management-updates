@@ -31,14 +31,31 @@ final class TheCore_Collectivity_School_Menu_Themes {
     }
 
     public static function can_design() {
+        $mode = self::policy('school-menu-design');
+        if ($mode !== null) return $mode === 'direct';
         return current_user_can('manage_options') || (current_user_can('publish_tccm_school_menus') && current_user_can('edit_others_posts'));
     }
 
     public static function can_choose() {
-        if (self::can_design()) return true;
+        $mode = self::policy('school-menu-model-choose');
+        if ($mode !== null) return $mode !== 'deny';
+        if (self::legacy_publish()) return true;
         $type = get_post_type_object(TheCore_Collectivity_School_Menus_Data::POST_TYPE);
         return $type && current_user_can($type->cap->edit_posts)
             && TheCore_Collectivity_School_Menus_Settings::catering_theme_choice_enabled();
+    }
+
+    private static function legacy_publish(): bool {
+        return current_user_can('manage_options') || (current_user_can('publish_tccm_school_menus') && current_user_can('edit_others_posts'));
+    }
+
+    private static function policy(string $action): ?string {
+        return class_exists('TheCore_Collectivity_School_Menu_Permissions')
+            ? TheCore_Collectivity_School_Menu_Permissions::override($action) : null;
+    }
+
+    private static function publication_mode(): string {
+        return self::policy('school-menu-model-publish') ?? (self::legacy_publish() ? 'direct' : 'deny');
     }
 
     public static function records() {
@@ -86,7 +103,11 @@ final class TheCore_Collectivity_School_Menu_Themes {
     }
 
     public static function assign($menu_id, $theme_id, $snapshot) {
-        if (!self::can_choose()) return;
+        if (class_exists('TheCore_Collectivity_School_Menu_Permissions')) {
+            $key = TheCore_Collectivity_School_Menu_Permissions::CHOICE;
+            if (!TheCore_Collectivity_School_Menu_Permissions::approving($key, $menu_id)
+                && (self::policy($key) === 'review' || TheCore_Collectivity_School_Menu_Permissions::waiting($key, $menu_id) || !self::can_choose())) return;
+        } elseif (!self::can_choose()) return;
         update_post_meta($menu_id, self::CHOICE, $theme_id);
         if ($snapshot) update_post_meta($menu_id, self::SNAPSHOT, wp_slash($snapshot));
         else delete_post_meta($menu_id, self::SNAPSHOT);
@@ -158,8 +179,18 @@ final class TheCore_Collectivity_School_Menu_Themes {
 
     public static function persist(array $input) {
         if (!self::can_design()) return new WP_Error('menu_theme_forbidden', 'Accès refusé.', ['status' => 403]);
+        $id = (int) filter_var($input['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if ($id && class_exists('TheCore_Collectivity_School_Menu_Permissions')) {
+            return TheCore_Collectivity_School_Menu_Permissions::write($id, static fn() => self::save_model($input));
+        }
+        return self::save_model($input);
+    }
+
+    private static function save_model(array $input) {
         $intent = $input['intent'] ?? '';
         if (!in_array($intent, ['draft', 'publish'], true)) return new WP_Error('menu_theme_invalid', 'Action invalide.');
+        $mode = self::publication_mode();
+        if ($intent === 'publish' && $mode === 'deny') return new WP_Error('menu_theme_forbidden', 'Vous ne pouvez pas publier un modèle.', ['status' => 403]);
         $theme = TheCore_Collectivity_School_Menu_Theme_Validator::validate($input['theme'] ?? null, $intent === 'publish');
         if (is_wp_error($theme)) return $theme;
         $post_id = filter_var($input['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
@@ -168,6 +199,10 @@ final class TheCore_Collectivity_School_Menu_Themes {
             if ($existing['id'] !== $post_id && $existing['theme']['id'] === $theme['id']) return new WP_Error('menu_theme_duplicate', 'Cet identifiant de modèle existe déjà. Dupliquez le modèle avant de l’importer.');
         }
         if ($post_id) {
+            if ($intent === 'publish' && $mode === 'direct' && class_exists('TheCore_Collectivity_School_Menu_Permissions')
+                && TheCore_Collectivity_School_Menu_Permissions::waiting(TheCore_Collectivity_School_Menu_Permissions::MODEL, $post_id)) {
+                return new WP_Error('menu_theme_forbidden', 'Le modèle doit être validé depuis la liste des demandes.', ['status' => 403]);
+            }
             $record = array_values(array_filter(self::records(), static fn($entry) => $entry['id'] === $post_id))[0] ?? null;
             if (!$record || $record['locked']) return new WP_Error('menu_theme_locked', 'Dupliquez ce modèle de référence pour le modifier.');
             if (!is_string($input['revision'] ?? null) || !hash_equals($record['revision'], $input['revision'])) return new WP_Error('menu_theme_conflict', 'Le modèle a changé. Exportez votre saisie puis rechargez avant de la réimporter.', ['status' => 409]);
@@ -178,11 +213,38 @@ final class TheCore_Collectivity_School_Menu_Themes {
         }
         update_post_meta($post_id, self::META, wp_slash($theme));
         if (get_post_meta($post_id, self::META, true) !== $theme) return new WP_Error('menu_theme_save', 'Le modèle n’a pas pu être enregistré.');
-        if ($intent === 'publish') update_post_meta($post_id, self::APPROVED, wp_slash(['theme' => $theme, 'composition' => 'standard']));
-        $updated = wp_update_post(['ID' => $post_id, 'post_title' => $theme['name'], 'post_status' => $intent === 'publish' ? 'publish' : get_post_status($post_id)], true);
+        $updated = wp_update_post(['ID' => $post_id, 'post_title' => $theme['name']], true);
         if (is_wp_error($updated)) return $updated;
+        if ($intent === 'publish') {
+            $result = $mode === 'review'
+                ? TheCore_Collectivity_School_Menu_Permissions::submit(TheCore_Collectivity_School_Menu_Permissions::MODEL, $post_id)
+                : self::publish_draft($post_id);
+            if (is_wp_error($result)) return $result;
+            if (!$result) return new WP_Error('menu_theme_save', 'La publication du modèle n’a pas pu être confirmée.');
+        }
         $saved = array_values(array_filter(self::records(), static fn($entry) => $entry['id'] === $post_id));
-        return $saved[0] ?? new WP_Error('menu_theme_save', 'L’enregistrement du modèle n’a pas pu être confirmé.');
+        return $saved ? $saved[0] + ['submitted' => $intent === 'publish' && $mode === 'review'] : new WP_Error('menu_theme_save', 'L’enregistrement du modèle n’a pas pu être confirmé.');
+    }
+
+    public static function publish_draft(int $id) {
+        if (class_exists('TheCore_Collectivity_School_Menu_Permissions')) {
+            $key = TheCore_Collectivity_School_Menu_Permissions::MODEL;
+            if (!TheCore_Collectivity_School_Menu_Permissions::approving($key, $id)
+                && (self::publication_mode() !== 'direct' || TheCore_Collectivity_School_Menu_Permissions::waiting($key, $id))) {
+                return new WP_Error('menu_theme_forbidden', 'Le modèle doit être validé depuis la liste des demandes.', ['status' => 403]);
+            }
+        }
+        if (get_post_type($id) !== self::POST_TYPE || !in_array(get_post_status($id), ['draft', 'publish'], true)
+            || get_post_meta($id, '_tccm_theme_locked', true) === '1') {
+            return new WP_Error('menu_theme_invalid', 'Ce modèle est indisponible.');
+        }
+        $theme = TheCore_Collectivity_School_Menu_Theme_Validator::validate(get_post_meta($id, self::META, true));
+        if (is_wp_error($theme)) return $theme;
+        $approved = ['theme' => $theme, 'composition' => 'standard'];
+        update_post_meta($id, self::APPROVED, wp_slash($approved));
+        if (get_post_meta($id, self::APPROVED, true) !== $approved) return new WP_Error('menu_theme_save', 'La publication du modèle n’a pas pu être enregistrée.');
+        $result = wp_update_post(['ID' => $id, 'post_status' => 'publish'], true);
+        return is_wp_error($result) ? $result : get_post_status($id) === 'publish';
     }
 
     private static function headers() {
@@ -230,6 +292,12 @@ final class TheCore_Collectivity_School_Menu_Themes {
         $html = str_replace('src="canvas.html"', 'src="' . esc_url(add_query_arg('action', 'tccm_menu_designer_canvas', admin_url('admin-post.php'))) . '"', $html);
         $html = str_replace('Cette étape prépare la validation. Elle ne publie pas le modèle.', 'La publication rend ce modèle disponible pour les semaines de menu.', $html);
         $html = str_replace('Vérifier le modèle</button>', 'Vérifier et publier</button>', $html);
+        if (self::publication_mode() === 'review') {
+            $html = str_replace(['Vérifier et publier</button>', 'La publication rend ce modèle disponible pour les semaines de menu.'],
+                ['Préparer la validation</button>', 'La personne habilitée pourra rendre ce modèle disponible après vérification.'], $html);
+        } elseif (self::publication_mode() === 'deny') {
+            $html = str_replace('id="review-model"', 'id="review-model" hidden', $html);
+        }
         $html = preg_replace('~<fieldset class="property-group choice-list">.*?</fieldset>~s', '<p>La restauration choisit parmi les modèles publiés dans le formulaire de chaque semaine. Les modifications en brouillon ne remplacent pas la version validée.</p>', $html);
         $html = str_replace('Menu du 16 au 20 novembre', 'Aperçu avec une semaine publiée du site', $html);
         $html = preg_replace('~<a href="THEME-GUIDE.md" download>.*?</a>~', '', $html);

@@ -59,12 +59,17 @@ final class TheCore_Collectivity_School_Menus_Admin {
 			return;
 		}
 		$nonce = $_POST['tccm_school_menu_nonce'] ?? null;
+		if ( in_array( $post->post_status, array( 'publish', 'private', 'future' ), true ) && ! TheCore_Collectivity_School_Menu_Permissions::may_publish_week( $post_id ) ) {
+			return;
+		}
 		if ( ! is_string( $nonce ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $nonce ) ), 'tccm_school_menu_save' ) ) {
 			return;
 		}
 		$payload = $_POST['tccm_school_menu_payload'] ?? null;
 		$value = is_string( $payload ) && strlen( $payload ) <= 1048576 ? json_decode( wp_unslash( $payload ), true, 32 ) : null;
-		$result = TheCore_Collectivity_School_Menus_Data::update( $post_id, $value );
+		$result = TheCore_Collectivity_School_Menu_Permissions::write( $post_id, static function () use ( $post_id, $value ) {
+			return TheCore_Collectivity_School_Menus_Data::update( $post_id, $value );
+		} );
 		if ( is_wp_error( $result ) ) {
 			self::save_error( $post_id, $result->get_error_message() );
 		}

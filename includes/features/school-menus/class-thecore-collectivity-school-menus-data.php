@@ -220,6 +220,11 @@ final class TheCore_Collectivity_School_Menus_Data {
 			return $data;
 		}
 		$post_id = absint( $postarr['ID'] ?? 0 );
+		if ( class_exists( 'TheCore_Collectivity_School_Menu_Permissions' ) && get_current_user_id()
+			&& ! TheCore_Collectivity_School_Menu_Permissions::may_publish_week( $post_id ) ) {
+			$data['post_status'] = ( $post_id ? get_post_status( $post_id ) : false ) ?: 'draft';
+			return $data;
+		}
 		$previous = $post_id ? self::get( $post_id ) : null;
 		$candidate = $previous;
 		$nonce = $_POST['tccm_school_menu_nonce'] ?? null;

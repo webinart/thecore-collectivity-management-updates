@@ -8,6 +8,7 @@ require_once __DIR__ . '/class-thecore-collectivity-school-menus-admin.php';
 require_once __DIR__ . '/class-thecore-collectivity-school-menus-downloads.php';
 require_once __DIR__ . '/class-thecore-collectivity-school-menus-renderer.php';
 require_once __DIR__ . '/class-thecore-collectivity-school-menu-themes.php';
+require_once __DIR__ . '/class-thecore-collectivity-school-menu-permissions.php';
 require_once __DIR__ . '/class-thecore-collectivity-school-menu-guide.php';
 
 final class TheCore_Collectivity_School_Menus_Module extends TheCore_Collectivity_Abstract_Module {
@@ -15,6 +16,7 @@ final class TheCore_Collectivity_School_Menus_Module extends TheCore_Collectivit
 
 	public function register_hooks() {
 		TheCore_Collectivity_School_Menu_Themes::setup();
+		add_filter( 'thecore_workflow_actions', array( 'TheCore_Collectivity_School_Menu_Permissions', 'actions' ) );
 		add_filter( 'thecore_administration_workspace_guides', array( 'TheCore_Collectivity_School_Menu_Guide', 'register' ) );
 		add_action( 'init', array( $this, 'register_content' ), 6 );
 		add_action( 'admin_init', array( $this, 'seed_markers' ) );
