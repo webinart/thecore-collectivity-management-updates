@@ -13,6 +13,7 @@ require_once __DIR__ . '/Editor.php';
 require_once __DIR__ . '/Screen.php';
 require_once __DIR__ . '/CompositionPreview.php';
 require_once __DIR__ . '/Events.php';
+require_once __DIR__ . '/Listings.php';
 
 final class TheCore_Collectivity_Publications_Module extends TheCore_Collectivity_Abstract_Module {
     public function get_id() { return 'publications'; }
@@ -62,7 +63,7 @@ final class TheCore_Collectivity_Publications_Module extends TheCore_Collectivit
                 && current_user_can(Library::WRITE)) wp_enqueue_style('tccm-publication');
         });
         add_filter('thecore_administration_workspace_asset_handles', static function ($handles) {
-            if (!in_array($_GET['screen'] ?? '', ['publications', apply_filters('tccm_publication_screen', 'publications')], true)) return $handles;
+            if (!in_array($_GET['screen'] ?? '', ['publications', 'agenda', apply_filters('tccm_publication_screen', 'publications')], true)) return $handles;
             $handles['styles'][] = 'tccm-publication';
             if (in_array($_GET['section'] ?? '', ['bibliotheque', 'rediger'], true) && current_user_can(Library::WRITE)) {
                 $handles['scripts'][] = 'tccm-publication-library';

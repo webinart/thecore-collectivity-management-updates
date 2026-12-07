@@ -77,22 +77,34 @@
 .tccm-editorial :is(.tccm-news-actions,.tccm-form-actions) { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; }
 .tccm-news-actions { margin:0 0 2.1rem; }
 .tccm-news { background:white; border:1px solid var(--editorial-line); border-radius:.75rem; padding:0 clamp(.85rem,2.5vw,1.6rem); }
-.tccm-news>header { padding:1.3rem 0; }
+.tccm-news>p { padding:1rem 0; margin:0; }
 .tccm-news .tccm-news-row {
-    display:grid; grid-template-columns:4.75rem minmax(0,1fr) 6.2rem 11rem 1rem;
+    display:grid; grid-template-columns:4.25rem minmax(0,1fr) minmax(5.5rem,auto) minmax(9rem,13rem) 1rem;
+    grid-template-areas:"photo title status info arrow";
     align-items:center; gap:1rem; border-top:1px solid var(--editorial-line); padding:.85rem 0;
     text-decoration:none; color:var(--editorial-ink);
 }
+.tccm-news .tccm-news-row:first-child { border-top:0; }
 .tccm-news-row:hover strong { text-decoration:underline; text-underline-offset:3px; }
-.tccm-news-photo { display:grid; place-items:center; width:100%; aspect-ratio:4/3; border-radius:.35rem; overflow:hidden; background:#e9f0eb; }
+.tccm-news-photo { grid-area:photo; display:grid; place-items:center; width:100%; max-width:4.25rem; aspect-ratio:4/3; border-radius:.35rem; overflow:hidden; background:#e9f0eb; }
 .tccm-news-photo img { display:block; width:100%; height:100%; object-fit:cover; }
 .tccm-news-paper { box-sizing:border-box; width:1.35rem; height:1.6rem; border:1.5px solid #68847b; border-radius:2px; padding:.35rem .22rem; }
 .tccm-news-paper::before { content:""; display:block; height:4px; border-block:1.5px solid #68847b; }
-.tccm-news-row strong { font-size:1.03rem; line-height:1.35; }
-.tccm-news-row time { font-size:.85rem; color:#4d6663; }
-.tccm-status { justify-self:start; border-radius:4px; background:#f2ead8; color:#665222; padding:.2rem .5rem; font-size:.8rem; font-weight:600; }
+.tccm-news-row strong { grid-area:title; font-size:1.03rem; line-height:1.35; overflow-wrap:anywhere; }
+.tccm-list-info { grid-area:info; display:grid; gap:.15rem; min-width:0; font-size:.85rem; color:#4d6663; overflow-wrap:anywhere; }
+.tccm-status { grid-area:status; justify-self:start; border-radius:4px; background:#f2ead8; color:#665222; padding:.2rem .5rem; font-size:.8rem; font-weight:600; }
 .tccm-status[data-status=publish] { background:#e4efe5; color:#315a39; }
-.tccm-row-arrow { color:#507570; font-size:1.45rem; }
+.tccm-status[data-status=cancelled] { background:#fcece9; color:#8d2b24; }
+.tccm-row-arrow { grid-area:arrow; color:#507570; font-size:1.45rem; }
+.tccm-list-toolbar,.tccm-editorial-tools,.tccm-list-pagination { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; }
+.tccm-list-toolbar { justify-content:space-between; margin-bottom:1rem; }
+.tccm-list-toolbar .tccm-list-filters { margin-bottom:0; }
+.tccm-list-pagination { margin-top:1rem; }
+.tccm-list-filters { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-bottom:1rem; }
+.tccm-list-filters a { display:inline-flex; align-items:center; min-height:44px; padding:.35rem .85rem; box-sizing:border-box; border:1px solid transparent; border-radius:.45rem; color:var(--editorial-accent); text-decoration:none; font-weight:600; }
+.tccm-list-filters a:hover { background:#edf4ef; }
+.tccm-list-filters a[aria-current="page"] { background:#e2eee8; border-color:#9eb8b1; color:#143f3f; }
+.tccm-writing-alternative { padding-block-start:1.25rem; margin-block-start:1.6rem; border-top:1px solid var(--editorial-line); }
 .tccm-editorial .tccm-creation { max-width:38rem; }
 .tccm-editorial :is(.tccm-creation,#tccm-composer) form { margin:1.25rem 0 0; }
 .tccm-editorial :is(.tccm-creation,#tccm-composer) input[name=title] {
@@ -100,10 +112,11 @@
 }
 .tccm-editorial .tccm-form-actions { margin-top:.55rem; }
 @media(max-width:800px) {
-    .tccm-news .tccm-news-row { grid-template-columns:4rem minmax(0,1fr) auto; gap:.4rem .8rem; }
-    .tccm-news-photo { grid-row:span 2; }
-    .tccm-news-row time { grid-column:2/-1; }
-    .tccm-row-arrow { display:none; }
+    .tccm-news .tccm-news-row {
+        grid-template-columns:3.5rem minmax(0,1fr) 1rem; grid-template-areas:"photo title arrow" "photo info arrow" "photo status arrow";
+        gap:.22rem .7rem;
+    }
+    .tccm-news-photo { align-self:start; }
 }
 .tccm-composer { display:grid; gap:1.25rem; grid-template-columns:1fr 1fr; margin-block:1.25rem; }
 .tccm-palette button { text-align:start; padding:0; cursor:pointer; }

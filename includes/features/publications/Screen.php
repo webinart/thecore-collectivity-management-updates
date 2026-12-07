@@ -80,15 +80,9 @@ final class Screen {
         if (!current_user_can(Library::WRITE)) wp_die('Accès refusé.', '', ['response' => 403]);
         wp_enqueue_style('tccm-publication');
         $section = sanitize_key($_GET['section'] ?? '');
-        if (Events::available()) {
-            if ($section === 'agenda') {
-                Events::list();
-                return;
-            }
-            if (in_array($section, ['nouvel-evenement', 'evenement'], true)) {
-                Events::form($section === 'evenement' ? absint($_GET['evenement'] ?? 0) : 0);
-                return;
-            }
+        if (Events::available() && in_array($section, ['agenda', 'nouvel-evenement', 'evenement'], true)) {
+            Events::render_workspace();
+            return;
         }
         if ($section === 'article') {
             self::article(absint($_GET['article'] ?? 0));
@@ -102,9 +96,7 @@ final class Screen {
         }
         $title = $library ? 'Bibliothèque éditoriale' : ($choose ? 'Rédiger une actualité' : 'Actualités');
         echo '<header class="tccm-editorial-head"><h1>' . esc_html($title) . '</h1>';
-        if (!$library && !$choose && current_user_can(Library::MANAGE)) {
-            self::action_link('Bibliothèque éditoriale', ['section' => 'bibliotheque']);
-        }
+        if (!$library && !$choose) self::action_link('Rédiger une actualité', ['section' => 'rediger'], true);
         echo '</header>';
         if ($library || $choose) wp_enqueue_script('tccm-publication-library');
         if ($library) {
@@ -118,24 +110,18 @@ final class Screen {
                 echo '<input type="hidden" name="layout" value="' . esc_attr($id) . '"><button class="tccm-action" type="submit" aria-label="' . esc_attr('Utiliser la composition ' . $layout['name']) . '">Utiliser cette composition</button></form></article>';
             }
             echo '</div></section>';
-        } else {
-            echo '<div class="tccm-news-actions">';
-            self::action_link('Rédiger une actualité', ['section' => 'rediger'], true);
-            if (Events::available()) {
-                self::action_link('Créer un événement', ['section' => 'nouvel-evenement']);
-                self::action_link('Gérer les événements', ['section' => 'agenda']);
-            }
             if (self::can_use_elementor()) {
+                echo '<div class="tccm-writing-alternative">';
                 self::form('tccm_publication_visual');
-                echo '<button class="tccm-action" type="submit">Créer avec Elementor</button></form>';
+                echo '<button class="tccm-action" type="submit">Rédiger cette actualité avec Elementor</button></form></div>';
             }
-            echo '</div>';
-            self::recent_articles();
+        } else {
+            self::articles();
         }
         echo '</div>';
     }
 
-    private static function article(int $id): void {
+    public static function article(int $id): void {
         if (!$id || get_post_type($id) !== 'post' || !Editor::managed($id) || !current_user_can('edit_post', $id)) {
             wp_die('Cet article est indisponible.', '', ['response' => 403]);
         }
@@ -161,9 +147,14 @@ final class Screen {
         }
     }
 
-    private static function recent_articles(): void {
-        $args = ['post_type' => 'post', 'posts_per_page' => 20, 'orderby' => 'modified', 'order' => 'DESC',
-            'post_status' => ['draft', 'pending', 'publish', 'future']];
+    private static function articles(): void {
+        $filters = ['all' => 'Toutes', 'draft' => 'Brouillons', 'pending' => 'À valider', 'publish' => 'Publiées', 'future' => 'Programmées'];
+        $status = sanitize_key($_GET['news_status'] ?? '');
+        if (!isset($filters[$status])) $status = 'all';
+        $page = max(1, absint($_GET['news_page'] ?? 1));
+        $args = ['post_type' => 'post', 'posts_per_page' => 20, 'paged' => $page, 'orderby' => 'modified', 'order' => 'DESC',
+            'ignore_sticky_posts' => true, 'suppress_filters' => true,
+            'post_status' => $status === 'all' ? ['draft', 'pending', 'publish', 'future'] : [$status]];
         if (Events::available()) {
             $args['meta_query'] = [
                 'relation' => 'AND',
@@ -174,23 +165,31 @@ final class Screen {
             ];
         }
         if (!current_user_can('edit_others_posts')) $args['author'] = get_current_user_id();
-        echo '<section class="tccm-news"><header><h2>Articles récents</h2><a href="' . esc_url(admin_url('edit.php')) . '">Tous les articles</a></header>';
+        $articles = new \WP_Query(apply_filters('tccm_publication_list_args', $args));
+        echo '<div class="tccm-list-toolbar">';
+        Listings::filters($filters, $status, static fn($key) => self::url($key === 'all' ? [] : ['news_status' => $key]), 'Filtrer les actualités');
+        $library = current_user_can(Library::MANAGE);
+        $agenda = Events::available() && !Events::has_workspace_screen();
+        if ($library || $agenda) {
+            echo '<div class="tccm-editorial-tools">';
+            if ($library) self::action_link('Bibliothèque éditoriale', ['section' => 'bibliotheque']);
+            if ($agenda) echo '<a class="tccm-action" href="' . esc_url(Events::url()) . '">Agenda</a>';
+            echo '</div>';
+        }
+        echo '</div>';
+        echo '<section class="tccm-news" aria-label="Liste des actualités">';
         $shown = 0;
-        foreach (get_posts(apply_filters('tccm_publication_list_args', $args)) as $post) {
+        foreach ($articles->posts as $post) {
             if (!current_user_can('edit_post', $post->ID)) continue;
             $shown++;
-            $image = get_the_post_thumbnail($post, 'thumbnail', ['alt' => '', 'loading' => 'lazy']);
-            $status = get_post_status_object($post->post_status);
+            $label = $post->post_status === 'pending' ? 'À valider' : get_post_status_object($post->post_status)->label;
             $edit_url = Editor::managed($post->ID) ? self::url(['section' => 'article', 'article' => $post->ID]) : get_edit_post_link($post->ID, 'raw');
-            echo '<a class="tccm-news-row" href="' . esc_url($edit_url) . '">';
-            echo '<span class="tccm-news-photo" aria-hidden="true">' . ($image ?: '<span class="tccm-news-paper"></span>') . '</span>';
-            echo '<strong>' . esc_html($post->post_title ?: 'Sans titre') . '</strong>';
-            echo '<span class="tccm-status" data-status="' . esc_attr($post->post_status) . '">' . esc_html($status->label) . '</span>';
-            echo '<time datetime="' . esc_attr(get_post_modified_time('c', false, $post)) . '">Modifié le ' . esc_html(get_post_modified_time('j M Y', false, $post, true)) . '</time>';
-            echo '<span class="tccm-row-arrow" aria-hidden="true">›</span></a>';
+            Listings::row($post, (string) $edit_url, $label, $post->post_status,
+                'Modifié le ' . get_post_modified_time('j M Y', false, $post, true), (string) get_post_modified_time('c', false, $post));
         }
         if (!$shown) echo '<p>Aucun article à afficher.</p>';
         echo '</section>';
+        Listings::pagination($articles, $page, static fn($number) => self::url(['news_page' => $number, 'news_status' => $status]));
     }
 
     public static function create_component(): void {

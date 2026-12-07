@@ -4,8 +4,12 @@ Shared collectivity/business layer for The Core WordPress sites.
 
 This plugin centralizes the reusable functional modules that should not live in a commune-specific child theme.
 
-Current version: `1.0.1-beta.62`
+Current version: `1.0.1-beta.63`
 Release channel: beta
+
+### Changes in 1.0.1-beta.63
+
+- Give news and agenda their own management lists with status filters, pagination and compact thumbnails. Offer Elementor when choosing how to write a news article.
 
 ### Changes in 1.0.1-beta.62
 

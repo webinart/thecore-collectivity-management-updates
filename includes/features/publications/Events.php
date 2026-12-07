@@ -4,6 +4,7 @@ namespace TheCore\Collectivity\Publications;
 
 use TheCore\Modules\Administration\ActionPolicies;
 use TheCore\Modules\Administration\ActionRequests;
+use TheCore\Modules\Administration\Workspace;
 use TheCore_Collectivity_Event_Agenda as Agenda;
 use WP_Error;
 
@@ -96,37 +97,114 @@ final class Events
 
     public static function url(int $id = 0): string
     {
-        return $id ? Screen::url(['section' => 'evenement', 'evenement' => $id]) : Screen::url(['section' => 'agenda']);
+        return self::screen_url($id ? ['section' => 'evenement', 'evenement' => $id] : []);
+    }
+
+    public static function has_workspace_screen(): bool
+    {
+        return class_exists(Workspace::class) && isset(Workspace::available_screens()['agenda']);
+    }
+
+    private static function screen_url(array $params = []): string
+    {
+        if (self::has_workspace_screen()) return add_query_arg($params, Workspace::url('agenda'));
+        return Screen::url($params + ['section' => 'agenda']);
+    }
+
+    public static function render_workspace(): void
+    {
+        if (!self::available() || !current_user_can(Library::WRITE)) wp_die('Accès refusé.', '', ['response' => 403]);
+        wp_enqueue_style('tccm-publication');
+        $section = sanitize_key($_GET['section'] ?? '');
+        if ($section === 'nouvel-evenement') {
+            self::form();
+        } elseif ($section === 'evenement') {
+            self::form(absint($_GET['evenement'] ?? 0));
+        } elseif ($section === 'article') {
+            $id = absint($_GET['article'] ?? 0);
+            if (!self::record($id)) wp_die('Événement indisponible.', '', ['response' => 403]);
+            Screen::article($id);
+        } else {
+            self::list();
+        }
     }
 
     public static function list(): void
     {
-        $query = [
-            'post_type' => 'post', 'post_status' => ['draft', 'pending', 'publish', 'future'], 'posts_per_page' => 20,
-            'paged' => max(1, absint($_GET['event_page'] ?? 1)), 'orderby' => 'modified', 'order' => 'DESC',
-            'meta_query' => ['relation' => 'OR', ['key' => self::INTENT, 'value' => '1'], ['key' => Agenda::META_ENABLED, 'value' => '1']],
-        ];
-        if (!current_user_can('edit_others_posts')) $query['author'] = get_current_user_id();
-        $events = new \WP_Query($query);
-        echo '<div class="tccm-editorial"><a class="tccm-back" href="' . esc_url(Screen::url()) . '">← Actualités</a>';
-        echo '<header class="tccm-editorial-head"><h1>Agenda</h1><a class="tccm-action tccm-primary" href="' . esc_url(Screen::url(['section' => 'nouvel-evenement'])) . '">Créer un événement</a></header>';
-        if (!$events->posts) echo '<p>Aucun événement à afficher.</p>';
+        $filters = ['upcoming' => 'À venir', 'draft' => 'Brouillons', 'pending' => 'À valider', 'future' => 'Programmés', 'past' => 'Passés et annulés'];
+        $filter = sanitize_key($_GET['event_status'] ?? '');
+        if (!isset($filters[$filter])) $filter = 'upcoming';
+        $page = max(1, absint($_GET['event_page'] ?? 1));
+        $events = self::query($filter, $page);
+        echo '<div class="tccm-editorial"><header class="tccm-editorial-head"><h1>Agenda</h1><a class="tccm-action tccm-primary" href="'
+            . esc_url(self::screen_url(['section' => 'nouvel-evenement'])) . '">Créer un événement</a></header>';
+        Listings::filters($filters, $filter, static fn($key) => self::screen_url(['event_status' => $key]), 'Filtrer les événements');
+        echo '<section class="tccm-news" aria-label="Liste des événements">';
+        $shown = 0;
         foreach ($events->posts as $post) {
             if (!current_user_can('edit_post', $post->ID)) continue;
-            $state = get_post_meta($post->ID, self::CANCELLED, true) ? 'Annulé' : get_post_status_object($post->post_status)->label;
-            echo '<a class="tccm-news-row" href="' . esc_url(self::url($post->ID)) . '"><span class="tccm-news-photo" aria-hidden="true">'
-                . get_the_post_thumbnail($post, 'thumbnail', ['alt' => '']) . '</span><strong>' . esc_html($post->post_title ?: 'Sans titre')
-                . '</strong><span class="tccm-status">' . esc_html($state) . '</span><span>' . esc_html(Agenda::get_display_date($post->ID))
-                . '</span><span class="tccm-row-arrow" aria-hidden="true">›</span></a>';
+            $shown++;
+            $cancelled = get_post_meta($post->ID, self::CANCELLED, true);
+            $state = $cancelled ? 'Annulé' : ($post->post_status === 'pending' ? 'À valider' : get_post_status_object($post->post_status)->label);
+            $timestamp = (int) get_post_meta($post->ID, Agenda::META_START_TS, true);
+            Listings::row($post, self::url($post->ID), $state, $cancelled ? 'cancelled' : $post->post_status,
+                self::date_label($post->ID, $timestamp), $timestamp > 0 ? wp_date(DATE_ATOM, $timestamp) : '', Agenda::get_display_places($post->ID));
         }
-        if ($events->max_num_pages > 1) {
-            echo '<nav class="tccm-news-actions" aria-label="Pages des événements">';
-            for ($page = 1; $page <= $events->max_num_pages; $page++) {
-                echo '<a class="tccm-action" ' . ($page === $query['paged'] ? 'aria-current="page" ' : '') . 'href="' . esc_url(add_query_arg('event_page', $page, self::url())) . '">' . esc_html($page) . '</a>';
-            }
-            echo '</nav>';
-        }
+        if (!$shown) echo '<p>Aucun événement dans cette liste.</p>';
+        echo '</section>';
+        Listings::pagination($events, $page, static fn($number) => self::screen_url(['event_status' => $filter, 'event_page' => $number]));
         echo '</div>';
+    }
+
+    private static function date_label(int $id, int $start): string
+    {
+        if ($start <= 0) return 'Date non renseignée';
+        $end = (int) get_post_meta($id, Agenda::META_END_TS, true);
+        $date = wp_date('j M Y', $start);
+        $end_date = $end > 0 ? wp_date('j M Y', $end) : $date;
+        if ($end_date !== $date) $date .= ' – ' . $end_date;
+        $time = Agenda::get_display_time($id);
+        return $time === '' ? $date : $date . ' · ' . $time;
+    }
+
+    private static function query(string $filter, int $page): \WP_Query
+    {
+        $args = [
+            'post_type' => 'post', 'post_status' => in_array($filter, ['upcoming', 'past'], true) ? 'publish' : $filter,
+            'posts_per_page' => 20, 'paged' => $page, 'orderby' => ['modified' => 'DESC', 'ID' => 'DESC'], 'ignore_sticky_posts' => true,
+        ];
+        if (!current_user_can('edit_others_posts')) $args['author'] = get_current_user_id();
+        $active = ['key' => Agenda::META_ENABLED, 'value' => '1'];
+        if ($filter === 'upcoming') {
+            $args['meta_query'] = ['relation' => 'AND', Agenda::get_upcoming_events_query_args()['meta_query'],
+                'event_start' => ['key' => Agenda::META_START_TS, 'value' => 0, 'compare' => '>', 'type' => 'NUMERIC']];
+            $args['orderby'] = ['event_start' => 'ASC', 'ID' => 'ASC'];
+        } elseif ($filter !== 'past') {
+            $args['meta_query'] = ['relation' => 'OR', ['key' => self::INTENT, 'value' => '1'], $active];
+        }
+
+        if ($filter !== 'past') return new \WP_Query($args);
+
+        // Correlated conditions keep one row per post, including on large archives.
+        $query = new \WP_Query();
+        $where = static function (string $sql, \WP_Query $current) use ($query): string {
+            if ($current !== $query) return $sql;
+            global $wpdb;
+            $meta = "SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s";
+            $enabled = $wpdb->prepare("EXISTS ($meta AND meta_value = '1')", Agenda::META_ENABLED);
+            $legacy = $wpdb->prepare("EXISTS ($meta)", '_svj_event_record');
+            $cancelled = $wpdb->prepare("EXISTS ($meta AND meta_value = '1')", self::CANCELLED);
+            $started = $wpdb->prepare("EXISTS ($meta AND CAST(meta_value AS SIGNED) > 0 AND CAST(meta_value AS SIGNED) < %d)", Agenda::META_START_TS, time());
+            $upcoming_end = $wpdb->prepare("EXISTS ($meta AND CAST(meta_value AS SIGNED) >= %d)", Agenda::META_END_TS, time());
+            return $sql . " AND ($cancelled OR ($legacy AND NOT $enabled) OR ($enabled AND $started AND NOT $upcoming_end))";
+        };
+        add_filter('posts_where', $where, 10, 2);
+        try {
+            $query->query($args);
+        } finally {
+            remove_filter('posts_where', $where, 10);
+        }
+        return $query;
     }
 
     public static function form(int $id = 0): void
@@ -159,7 +237,7 @@ final class Events
                 echo '<p class="tccm-event-error" role="alert">' . esc_html($error['message']) . '</p>';
             }
             if ($id) {
-                $edit = Editor::managed($id) ? Screen::url(['section' => 'article', 'article' => $id]) : get_edit_post_link($id, 'raw');
+                $edit = Editor::managed($id) ? self::screen_url(['section' => 'article', 'article' => $id]) : get_edit_post_link($id, 'raw');
                 $preview = $published ? get_permalink($id) : get_preview_post_link($post);
                 echo '<div class="tccm-news-actions">';
                 if ($mode !== 'pending') echo '<a class="tccm-action" href="' . esc_url($edit) . '">Modifier le contenu, l’image et le programme</a>';
@@ -237,7 +315,7 @@ final class Events
                 $fields['event_terms'][$taxonomy] = array_map('absint', array_slice((array) ($input['event_terms'][$taxonomy] ?? []), 0, 50));
             }
             set_transient(self::FORM . '_' . get_current_user_id(), ['id' => $id, 'message' => $result->get_error_message(), 'fields' => $fields], 120);
-            $location = $id ? self::url($id) : Screen::url(['section' => 'nouvel-evenement']);
+            $location = $id ? self::url($id) : self::screen_url(['section' => 'nouvel-evenement']);
         } else {
             $location = add_query_arg('result', $result['result'], self::url($result['id']));
         }
