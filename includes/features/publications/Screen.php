@@ -80,6 +80,16 @@ final class Screen {
         if (!current_user_can(Library::WRITE)) wp_die('Accès refusé.', '', ['response' => 403]);
         wp_enqueue_style('tccm-publication');
         $section = sanitize_key($_GET['section'] ?? '');
+        if (Events::available()) {
+            if ($section === 'agenda') {
+                Events::list();
+                return;
+            }
+            if (in_array($section, ['nouvel-evenement', 'evenement'], true)) {
+                Events::form($section === 'evenement' ? absint($_GET['evenement'] ?? 0) : 0);
+                return;
+            }
+        }
         if ($section === 'article') {
             self::article(absint($_GET['article'] ?? 0));
             return;
@@ -111,6 +121,10 @@ final class Screen {
         } else {
             echo '<div class="tccm-news-actions">';
             self::action_link('Rédiger une actualité', ['section' => 'rediger'], true);
+            if (Events::available()) {
+                self::action_link('Créer un événement', ['section' => 'nouvel-evenement']);
+                self::action_link('Gérer les événements', ['section' => 'agenda']);
+            }
             if (self::can_use_elementor()) {
                 self::form('tccm_publication_visual');
                 echo '<button class="tccm-action" type="submit">Créer avec Elementor</button></form>';
@@ -126,8 +140,9 @@ final class Screen {
             wp_die('Cet article est indisponible.', '', ['response' => 403]);
         }
         $editor = add_query_arg(['post' => $id, 'action' => 'edit', 'tccm_canvas' => 1], admin_url('post.php'));
-        echo '<div class="tccm-editorial tccm-writing"><a class="tccm-back" href="' . esc_url(self::url()) . '">← Actualités</a>';
-        echo '<header class="tccm-editorial-head"><h1>Rédiger une actualité</h1></header>';
+        $event = Events::available() && Events::record($id);
+        echo '<div class="tccm-editorial tccm-writing"><a class="tccm-back" href="' . esc_url($event ? Events::url($id) : self::url()) . '">' . ($event ? '← Fiche de l’événement' : '← Actualités') . '</a>';
+        echo '<header class="tccm-editorial-head"><h1>' . ($event ? 'Rédiger l’événement' : 'Rédiger une actualité') . '</h1></header>';
         echo '<div class="tccm-writing-desk">';
         echo '<div class="tccm-writing-sheet"><iframe data-writing-editor src="' . esc_url($editor) . '" title="Éditeur de l’article"></iframe></div>';
         echo '</div></div>';
@@ -149,6 +164,15 @@ final class Screen {
     private static function recent_articles(): void {
         $args = ['post_type' => 'post', 'posts_per_page' => 20, 'orderby' => 'modified', 'order' => 'DESC',
             'post_status' => ['draft', 'pending', 'publish', 'future']];
+        if (Events::available()) {
+            $args['meta_query'] = [
+                'relation' => 'AND',
+                ['key' => Events::INTENT, 'compare' => 'NOT EXISTS'],
+                ['relation' => 'OR', ['key' => \TheCore_Collectivity_Event_Agenda::META_ENABLED, 'compare' => 'NOT EXISTS'],
+                    ['key' => \TheCore_Collectivity_Event_Agenda::META_ENABLED, 'value' => '1', 'compare' => '!=']],
+                ['key' => '_svj_event_record', 'compare' => 'NOT EXISTS'],
+            ];
+        }
         if (!current_user_can('edit_others_posts')) $args['author'] = get_current_user_id();
         echo '<section class="tccm-news"><header><h2>Articles récents</h2><a href="' . esc_url(admin_url('edit.php')) . '">Tous les articles</a></header>';
         $shown = 0;

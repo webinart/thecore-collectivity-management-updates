@@ -77,7 +77,7 @@ final class Library {
         return self::$starting;
     }
 
-    public static function create_draft(string $layout) {
+    public static function create_draft(string $layout, array $metadata = [], string $title = '') {
         $layouts = self::layouts();
         if (!current_user_can(self::WRITE) || !current_user_can('edit_posts') || !isset($layouts[$layout])) {
             return new \WP_Error('invalid_layout', 'Composition indisponible.');
@@ -91,7 +91,7 @@ final class Library {
         self::$starting = true;
         try {
             return wp_insert_post(wp_slash(['post_type' => 'post', 'post_status' => 'draft', 'post_author' => get_current_user_id(),
-            'post_content' => serialize_blocks($blocks), 'meta_input' => [Editor::META => 1]]), true);
+            'post_title' => $title, 'post_content' => serialize_blocks($blocks), 'meta_input' => [Editor::META => 1] + $metadata]), true);
         } finally {
             self::$starting = false;
         }

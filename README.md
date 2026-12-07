@@ -4,8 +4,13 @@ Shared collectivity/business layer for The Core WordPress sites.
 
 This plugin centralizes the reusable functional modules that should not live in a commune-specific child theme.
 
-Current version: `1.0.1-beta.61`
+Current version: `1.0.1-beta.62`
 Release channel: beta
+
+### Changes in 1.0.1-beta.62
+
+- Create, preview, publish and cancel events from the editorial workspace. Reuse the agenda data, event template and action approval settings.
+- Validate the date before publishing and preserve existing dates when a replacement is invalid.
 
 ### Changes in 1.0.1-beta.61
 

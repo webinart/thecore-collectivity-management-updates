@@ -90,6 +90,11 @@ final class TheCore_Collectivity_Event_Agenda extends TheCore_Collectivity_Abstr
 		add_action( 'admin_init', array( $this, 'maybe_seed_default_event_type_terms' ) );
 		add_action( 'add_meta_boxes', array( $this, 'register_metabox' ) );
 		add_action( 'save_post', array( $this, 'save_metabox' ), 10, 2 );
+		add_action( 'admin_notices', array( $this, 'schedule_notice' ) );
+		add_action( 'enqueue_block_editor_assets', array( $this, 'schedule_editor_assets' ) );
+		add_action( 'rest_api_init', array( $this, 'register_schedule_field' ) );
+		add_filter( 'rest_pre_insert_post', array( $this, 'validate_rest_schedule' ), 10, 2 );
+		add_filter( 'wp_insert_post_data', array( $this, 'guard_event_publication' ), 90, 2 );
 		add_action( 'elementor/query/' . self::ELEMENTOR_QUERY_ID, array( $this, 'apply_elementor_diary_posts_query' ) );
 		add_filter( 'posts_clauses', array( $this, 'filter_diary_query_clauses' ), 10, 2 );
 		add_filter( 'wp_kses_allowed_html', array( $this, 'filter_wp_kses_allowed_html' ), 10, 2 );
@@ -257,6 +262,8 @@ final class TheCore_Collectivity_Event_Agenda extends TheCore_Collectivity_Abstr
 	 */
 	public function render_metabox( $post ) {
 		$enabled = (string) get_post_meta( $post->ID, self::META_ENABLED, true );
+		$dedicated = (bool) get_post_meta( $post->ID, '_tccm_event_intent', true );
+		if ( $dedicated ) $enabled = '1';
 		$start   = (string) get_post_meta( $post->ID, self::META_START, true );
 		$end     = (string) get_post_meta( $post->ID, self::META_END, true );
 		$show_start_time = (string) get_post_meta( $post->ID, self::META_SHOW_START_TIME, true );
@@ -280,6 +287,7 @@ final class TheCore_Collectivity_Event_Agenda extends TheCore_Collectivity_Abstr
 					name="bellevue_event_enabled"
 					value="1"
 					<?php checked( '1', $enabled ); ?>
+					<?php if ( $dedicated ) echo 'onclick="return false" aria-disabled="true"'; ?>
 				/>
 				<?php esc_html_e( 'Afficher cet article dans l agenda', 'bellevue' ); ?>
 			</label>
@@ -362,9 +370,17 @@ final class TheCore_Collectivity_Event_Agenda extends TheCore_Collectivity_Abstr
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			return;
 		}
+		if ( $this->event_intended( (int) $post_id ) ) {
+			$events = \TheCore\Collectivity\Publications\Events::class;
+			if ( class_exists( $events ) && $events::available() ) {
+				$mode = $events::mode( (int) $post_id );
+				if ( $mode === 'pending' || ( get_post_status( $post_id ) === 'publish' && $mode !== 'direct' ) ) return;
+			}
+		}
 
 		$enabled = isset( $_POST['bellevue_event_enabled'] ) ? '1' : '0';
 		if ( '1' !== $enabled ) {
+			if ( $this->event_intended( (int) $post_id ) && get_post_meta( $post_id, '_tccm_event_intent', true ) ) return;
 			$this->clear_event_metas( $post_id );
 			return;
 		}
@@ -374,35 +390,155 @@ final class TheCore_Collectivity_Event_Agenda extends TheCore_Collectivity_Abstr
 		$show_start_time = isset( $_POST['bellevue_event_show_start_time'] ) ? '1' : '0';
 		$show_end_time   = isset( $_POST['bellevue_event_show_end_time'] ) ? '1' : '0';
 
-		$start = self::normalize_local_datetime( $start_raw );
-		$end   = self::normalize_local_datetime( $end_raw );
-
-		$start_ts = self::local_datetime_to_timestamp( $start );
-		$end_ts   = self::local_datetime_to_timestamp( $end );
-
-		if ( 0 === $start_ts ) {
-			$this->clear_event_metas( $post_id );
+		$dates = self::validate_schedule( $start_raw, $end_raw, true );
+		if ( is_wp_error( $dates ) ) {
+			if ( 'publish' !== get_post_status( $post_id ) ) update_post_meta( $post_id, '_tccm_event_intent', '1' );
+			$this->save_schedule_notice( $dates->get_error_message() );
 			return;
 		}
+		self::store_schedule( $post_id, $dates, $show_start_time === '1', $show_end_time === '1', ! get_post_meta( $post_id, '_tccm_event_cancelled', true ) );
+	}
 
-		if ( $end_ts > 0 && $end_ts < $start_ts ) {
-			$end    = $start;
-			$end_ts = $start_ts;
+	public static function validate_schedule( $start, $end, bool $required ) {
+		if ( ! is_string( $start ) || ! is_string( $end ) ) {
+			return new WP_Error( 'event_invalid_date', 'Vérifie les dates de l’événement.', array( 'status' => 400 ) );
 		}
+		$start_date = self::normalize_local_datetime( $start );
+		$end_date = self::normalize_local_datetime( $end );
+		$start_ts = self::local_datetime_to_timestamp( $start_date );
+		$end_ts = self::local_datetime_to_timestamp( $end_date );
+		if ( ( $required || trim( $start ) !== '' || trim( $end ) !== '' ) && $start_ts <= 0 ) {
+			return new WP_Error( 'event_start_required', 'Renseigne une date de début valide pour l’événement.', array( 'status' => 400 ) );
+		}
+		if ( trim( $end ) !== '' && ( $end_ts <= 0 || $end_ts < $start_ts ) ) {
+			return new WP_Error( 'event_invalid_end', 'La date de fin doit être valide et postérieure ou égale à la date de début.', array( 'status' => 400 ) );
+		}
+		return array( 'start' => $start_date, 'end' => $end_date, 'start_ts' => $start_ts, 'end_ts' => $end_ts );
+	}
 
-		update_post_meta( $post_id, self::META_ENABLED, '1' );
-		update_post_meta( $post_id, self::META_START, $start );
-		update_post_meta( $post_id, self::META_START_TS, $start_ts );
-		update_post_meta( $post_id, self::META_SHOW_START_TIME, $show_start_time );
-		update_post_meta( $post_id, self::META_SHOW_END_TIME, $show_end_time );
-
-		if ( $end_ts > 0 ) {
-			update_post_meta( $post_id, self::META_END, $end );
-			update_post_meta( $post_id, self::META_END_TS, $end_ts );
+	public static function store_schedule( int $post_id, array $dates, bool $show_start, bool $show_end, bool $enabled = true ): void {
+		update_post_meta( $post_id, self::META_START, $dates['start'] );
+		update_post_meta( $post_id, self::META_START_TS, $dates['start_ts'] );
+		update_post_meta( $post_id, self::META_SHOW_START_TIME, $show_start ? '1' : '0' );
+		update_post_meta( $post_id, self::META_SHOW_END_TIME, $show_end ? '1' : '0' );
+		if ( $dates['end_ts'] > 0 ) {
+			update_post_meta( $post_id, self::META_END, $dates['end'] );
+			update_post_meta( $post_id, self::META_END_TS, $dates['end_ts'] );
 		} else {
 			delete_post_meta( $post_id, self::META_END );
 			delete_post_meta( $post_id, self::META_END_TS );
 		}
+		update_post_meta( $post_id, self::META_ENABLED, $enabled && $dates['start_ts'] > 0 ? '1' : '0' );
+		do_action( 'thecore_collectivity_event_saved', $post_id );
+	}
+
+	private function event_intended( int $id ): bool {
+		return $id && ( get_post_meta( $id, '_tccm_event_intent', true ) || get_post_meta( $id, self::META_ENABLED, true ) === '1' );
+	}
+
+	private function publishing_issue( int $id, ?array $dates ): ?WP_Error {
+		$events = \TheCore\Collectivity\Publications\Events::class;
+		if ( class_exists( $events ) && $events::available() && $events::mode( $id ) !== 'direct' ) {
+			return new WP_Error( 'event_review_required', 'Utilise la fiche dans Agenda pour soumettre ou publier cet événement.', array( 'status' => 403 ) );
+		}
+		if ( ( $dates['start_ts'] ?? (int) get_post_meta( $id, self::META_START_TS, true ) ) <= 0 ) {
+			return new WP_Error( 'event_start_required', 'Renseigne une date de début valide pour publier cet événement.', array( 'status' => 400 ) );
+		}
+		return null;
+	}
+
+	private ?array $rest_schedule = null;
+	private int $rest_post_id = 0;
+
+	public function register_schedule_field(): void {
+		register_rest_field( 'post', 'tccm_event_schedule', array(
+			'schema' => array( 'type' => 'object', 'context' => array( 'edit' ), 'additionalProperties' => false, 'properties' => array(
+				'enabled' => array( 'type' => 'boolean' ), 'start' => array( 'type' => 'string' ), 'end' => array( 'type' => 'string' ),
+				'show_start' => array( 'type' => 'boolean' ), 'show_end' => array( 'type' => 'boolean' ),
+			) ),
+			'update_callback' => function ( $value, $post ) {
+				if ( ! current_user_can( 'edit_post', $post->ID ) ) return new WP_Error( 'event_denied', 'Tu ne peux pas modifier cet événement.', array( 'status' => 403 ) );
+				if ( empty( $value['enabled'] ) ) {
+					if ( ! get_post_meta( $post->ID, '_tccm_event_intent', true ) ) $this->clear_event_metas( $post->ID );
+					return true;
+				}
+				$dates = self::validate_schedule( $value['start'] ?? '', $value['end'] ?? '', false );
+				if ( is_wp_error( $dates ) ) return $dates;
+				if ( $dates['start_ts'] <= 0 ) update_post_meta( $post->ID, '_tccm_event_intent', '1' );
+				self::store_schedule( $post->ID, $dates, ! empty( $value['show_start'] ), ! empty( $value['show_end'] ), ! get_post_meta( $post->ID, '_tccm_event_cancelled', true ) );
+				return true;
+			},
+		) );
+	}
+
+	public function validate_rest_schedule( $post, $request ) {
+		if ( is_wp_error( $post ) ) return $post;
+		$id = (int) ( $request['id'] ?? 0 );
+		$events = \TheCore\Collectivity\Publications\Events::class;
+		if ( $this->event_intended( $id ) && class_exists( $events ) && $events::available() && $events::mode( $id ) === 'pending' ) {
+			return new WP_Error( 'event_in_review', 'Retire la demande en cours avant de modifier cet événement.', array( 'status' => 409 ) );
+		}
+		$input = $request['tccm_event_schedule'];
+		$status = $post->post_status ?? get_post_status( $id );
+		$public = in_array( $status, array( 'publish', 'future' ), true );
+		$requested = is_array( $input ) && ! empty( $input['enabled'] );
+		$dates = null;
+		if ( $requested ) {
+			$dates = self::validate_schedule( $input['start'] ?? '', $input['end'] ?? '', $public );
+			if ( is_wp_error( $dates ) ) return $dates;
+		}
+		if ( $public && ( $requested || $this->event_intended( $id ) ) ) {
+			$issue = $this->publishing_issue( $id, $dates );
+			if ( $issue ) return $issue;
+		}
+		$this->rest_schedule = $dates;
+		$this->rest_post_id = $id;
+		return $post;
+	}
+
+	public function guard_event_publication( array $data, array $input ): array {
+		if ( ( $data['post_type'] ?? '' ) !== 'post' || ! in_array( $data['post_status'] ?? '', array( 'publish', 'future' ), true )
+			|| ! get_current_user_id() ) return $data;
+		$id = absint( $input['ID'] ?? 0 );
+		$nonce = $_POST[ self::NONCE_NAME ] ?? '';
+		$from_box = isset( $_POST['bellevue_event_enabled'] ) && is_string( $nonce ) && wp_verify_nonce( wp_unslash( $nonce ), self::NONCE_ACTION );
+		$dates = $this->rest_post_id === $id ? $this->rest_schedule : null;
+		if ( $from_box ) {
+			$dates = self::validate_schedule( wp_unslash( $_POST['bellevue_event_start'] ?? '' ), wp_unslash( $_POST['bellevue_event_end'] ?? '' ), true );
+		}
+		if ( ! $from_box && ! $dates && ! $this->event_intended( $id ) ) return $data;
+		$issue = is_wp_error( $dates ) ? $dates : $this->publishing_issue( $id, $dates );
+		if ( $issue ) {
+			$this->save_schedule_notice( $issue->get_error_message() );
+			$previous = $id ? get_post( $id ) : null;
+			if ( $previous && $previous->post_status === 'publish' ) {
+				foreach ( array( 'post_title', 'post_content', 'post_excerpt', 'post_name', 'post_status' ) as $field ) {
+					$data[ $field ] = wp_slash( $previous->$field );
+				}
+			} else {
+				$data['post_status'] = $previous && $previous->post_status === 'pending' ? 'pending' : 'draft';
+			}
+		}
+		return $data;
+	}
+
+	private function save_schedule_notice( string $message ): void {
+		set_transient( 'tccm_agenda_error_' . get_current_user_id(), $message, 120 );
+	}
+
+	public function schedule_notice(): void {
+		$key = 'tccm_agenda_error_' . get_current_user_id();
+		$message = get_transient( $key );
+		if ( ! $message ) return;
+		delete_transient( $key );
+		echo '<div class="notice notice-error"><p>' . esc_html( $message ) . '</p></div>';
+	}
+
+	public function schedule_editor_assets(): void {
+		$screen = get_current_screen();
+		if ( ! $screen || $screen->post_type !== 'post' ) return;
+		wp_enqueue_script( 'tccm-event-schedule', THECORE_COLLECTIVITY_MANAGEMENT_URL . 'includes/features/event-agenda/assets/schedule-editor.js',
+			array( 'wp-api-fetch' ), THECORE_COLLECTIVITY_MANAGEMENT_VERSION, true );
 	}
 
 	/**

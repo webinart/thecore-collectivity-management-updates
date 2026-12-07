@@ -15,6 +15,9 @@ class WP_Query {
 	public function set( $key, $value ) { $this->query_vars[ $key ] = $value; }
 	public function get( $key ) { return $this->query_vars[ $key ] ?? null; }
 }
+class WP_Error {
+	public function __construct( public string $code, public string $message, public array $data = array() ) {}
+}
 $wpdb = (object) array( 'posts' => 'test_posts', 'postmeta' => 'test_postmeta' );
 require ABSPATH . 'includes/modules/interface-thecore-collectivity-module.php';
 require ABSPATH . 'includes/modules/abstract-thecore-collectivity-module.php';
@@ -79,4 +82,11 @@ foreach ( array( '', 'not a date', '2026-02-30 12:00', '2026-02-29 12:00', '2026
 	check_agenda( '' === $normalize->invoke( null, $invalid ), 'Reject invalid or nonexistent local dates: ' . $invalid );
 	check_agenda( 0 === $timestamp->invoke( null, $invalid ), 'Do not silently normalize an invalid timestamp: ' . $invalid );
 }
+$draft = $agenda::validate_schedule( '', '', false );
+check_agenda( is_array( $draft ) && $draft['start_ts'] === 0, 'An unfinished event can remain in draft.' );
+check_agenda( $agenda::validate_schedule( '', '', true ) instanceof WP_Error, 'Publication requires a date.' );
+check_agenda( $agenda::validate_schedule( '2026-12-20T15:00', '2026-12-20T14:00', true ) instanceof WP_Error, 'An earlier end must be rejected.' );
+check_agenda( $agenda::validate_schedule( '2026-12-20T15:00', 'bad date', true ) instanceof WP_Error, 'An invalid end must not be discarded silently.' );
+$valid = $agenda::validate_schedule( '2026-12-20T15:00', '2026-12-20T17:00', true );
+check_agenda( $valid['end_ts'] - $valid['start_ts'] === 7200, 'Preserve the submitted event period.' );
 fwrite( STDOUT, "Event agenda datetime tests passed.\n" );

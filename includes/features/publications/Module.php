@@ -12,11 +12,13 @@ require_once __DIR__ . '/Media.php';
 require_once __DIR__ . '/Editor.php';
 require_once __DIR__ . '/Screen.php';
 require_once __DIR__ . '/CompositionPreview.php';
+require_once __DIR__ . '/Events.php';
 
 final class TheCore_Collectivity_Publications_Module extends TheCore_Collectivity_Abstract_Module {
     public function get_id() { return 'publications'; }
 
     public function register_hooks() {
+        \TheCore\Collectivity\Publications\Events::setup();
         \TheCore\Collectivity\Publications\Components::hooks();
         add_action('admin_post_tccm_component_create', [Screen::class, 'create_component']);
         add_filter('request', [\TheCore\Collectivity\Publications\CompositionPreview::class, 'request']);
