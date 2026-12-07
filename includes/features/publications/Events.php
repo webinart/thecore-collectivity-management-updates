@@ -174,28 +174,37 @@ final class Events
             'posts_per_page' => 20, 'paged' => $page, 'orderby' => ['modified' => 'DESC', 'ID' => 'DESC'], 'ignore_sticky_posts' => true,
         ];
         if (!current_user_can('edit_others_posts')) $args['author'] = get_current_user_id();
-        $active = ['key' => Agenda::META_ENABLED, 'value' => '1'];
-        if ($filter === 'upcoming') {
-            $args['meta_query'] = ['relation' => 'AND', Agenda::get_upcoming_events_query_args()['meta_query'],
-                'event_start' => ['key' => Agenda::META_START_TS, 'value' => 0, 'compare' => '>', 'type' => 'NUMERIC']];
-            $args['orderby'] = ['event_start' => 'ASC', 'ID' => 'ASC'];
-        } elseif ($filter !== 'past') {
-            $args['meta_query'] = ['relation' => 'OR', ['key' => self::INTENT, 'value' => '1'], $active];
+        if ($filter !== 'upcoming' && $filter !== 'past') {
+            $args['meta_query'] = ['relation' => 'OR',
+                ['key' => self::INTENT, 'value' => '1'], ['key' => Agenda::META_ENABLED, 'value' => '1']];
+            return new \WP_Query($args);
         }
 
-        if ($filter !== 'past') return new \WP_Query($args);
+        if ($filter === 'upcoming') {
+            $args['meta_query'] = [
+                'event_start' => ['key' => Agenda::META_START_TS, 'value' => 0, 'compare' => '>', 'type' => 'NUMERIC'],
+            ];
+            $args['orderby'] = ['event_start' => 'ASC', 'ID' => 'ASC'];
+        }
 
-        // Correlated conditions keep one row per post, including on large archives.
+        // Use the start date for sorting and test the other metadata without multiplying rows.
         $query = new \WP_Query();
-        $where = static function (string $sql, \WP_Query $current) use ($query): string {
+        $now = time();
+        $where = static function (string $sql, \WP_Query $current) use ($query, $filter, $now): string {
             if ($current !== $query) return $sql;
             global $wpdb;
             $meta = "SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s";
             $enabled = $wpdb->prepare("EXISTS ($meta AND meta_value = '1')", Agenda::META_ENABLED);
+            $upcoming_end = $wpdb->prepare("EXISTS ($meta AND CAST(meta_value AS SIGNED) >= %d)", Agenda::META_END_TS, $now);
+            if ($filter === 'upcoming') {
+                $has_end = $wpdb->prepare("EXISTS ($meta)", Agenda::META_END_TS);
+                $start_alias = $current->meta_query->get_clauses()['event_start']['alias'];
+                $future_start = $wpdb->prepare("CAST({$start_alias}.meta_value AS SIGNED) >= %d", $now);
+                return $sql . " AND ($enabled AND ($upcoming_end OR (NOT $has_end AND $future_start)))";
+            }
             $legacy = $wpdb->prepare("EXISTS ($meta)", '_svj_event_record');
             $cancelled = $wpdb->prepare("EXISTS ($meta AND meta_value = '1')", self::CANCELLED);
-            $started = $wpdb->prepare("EXISTS ($meta AND CAST(meta_value AS SIGNED) > 0 AND CAST(meta_value AS SIGNED) < %d)", Agenda::META_START_TS, time());
-            $upcoming_end = $wpdb->prepare("EXISTS ($meta AND CAST(meta_value AS SIGNED) >= %d)", Agenda::META_END_TS, time());
+            $started = $wpdb->prepare("EXISTS ($meta AND CAST(meta_value AS SIGNED) > 0 AND CAST(meta_value AS SIGNED) < %d)", Agenda::META_START_TS, $now);
             return $sql . " AND ($cancelled OR ($legacy AND NOT $enabled) OR ($enabled AND $started AND NOT $upcoming_end))";
         };
         add_filter('posts_where', $where, 10, 2);
